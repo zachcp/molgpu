@@ -101,3 +101,9 @@ uses one draw call per frame. Smaller matrices bind their real signed weights
 directly. Larger files, packed-FP4 headers and matrices exceeding the GPU
 allocation limit remain shape-only; no full checkpoint download or FP4
 dequantization is implied by a catalog view.
+
+Model and ProteinMPNN weight stacks use native use.gpu canvas, orbit controls,
+camera, procedural faces and frame scheduling. The stack keeps only the
+model-specific layout, focus and matrix/cell picking; rendering borrows the
+model's storage buffers without copying or taking ownership. Transitions request
+frames only while moving.
