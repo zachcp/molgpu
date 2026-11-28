@@ -2019,6 +2019,21 @@ Deno.test("site landing page and maintained gallery routes", async () => {
       { timeout: 30_000 },
     );
     await assertStackFramed(page);
+    // NVFP4 banks contribute 384 experts each, not just the dense weights.
+    await page.selectOption(
+      "[data-model-picker]",
+      "thinkingmachines/Inkling-2-Small",
+    );
+    await page.waitForSelector('[data-stack-canvas][data-planes="712"]');
+    await page.waitForSelector('#experiment-canvas[data-model="ready"]');
+    const inklingStats = await page.locator("[data-stats]").textContent();
+    assertStringIncludes(inklingStats, "594.05B");
+    assertStringIncludes(inklingStats, "384 copies per matrix");
+    assertStringIncludes(inklingStats, "Shapes from 1,770 tensor headers");
+    await assertStackFramed(page);
+    await page.click("[data-stack]");
+    await page.waitForSelector('[data-arrangement="unstacked"]');
+    await assertStackFramed(page);
     await page.getByRole("link", { name: "Experiments", exact: true }).click();
     await page.waitForSelector(".experiment-list");
     assertEquals(await page.locator("#experiment-canvas canvas").count(), 0);

@@ -75,8 +75,6 @@ const EMBEDDING = /embed|wte|wpe|word_|position_|token_type/i;
 // Quantization side tensors (block scales, zero points), not weights.
 const QUANT =
   /\.(weight_)?scale(_inv)?$|\.(input_scale|weight_global_scale|weight_zero_point|zero_point)$/;
-// MX / FP4 formats scale groups of 32 values.
-const MX_GROUP = 32;
 
 /** Logical [rows, columns] of a stored 2-D tensor: packed FP4 holds two values per byte. */
 function logical(
@@ -87,13 +85,21 @@ function logical(
     { readonly shape: readonly number[]; readonly dtype?: string }
   >,
 ): { shape: [number, number]; dtype?: string } {
-  const [rows, cols] = t.shape;
+  const [rows, cols] = t.shape.slice(-2);
   if (t.dtype === "I8" || t.dtype === "U8") {
     const base = name.replace(/\.weight(_packed)?$/, "");
-    for (const suffix of [".scale", ".weight_scale", ".weight_scale_inv"]) {
+    for (
+      const suffix of [".scale", ".weight_scale", ".weight_scale_inv", "_scale"]
+    ) {
       const scale = all.get(base + suffix);
-      // One scale per 32 values: 2 * cols values = 32 * scale columns.
-      if (scale?.shape.length === 2 && 2 * cols === MX_GROUP * scale.shape[1]) {
+      // MXFP4 groups 32 values; NVFP4 groups 16 with E4M3 scales.
+      // Batched experts must match on the expert and row axes as well.
+      if (
+        scale?.shape.length === t.shape.length &&
+        scale.shape.slice(0, -1).every((n, i) => n === t.shape[i]) &&
+        (2 * cols === 32 * scale.shape.at(-1)! ||
+          scale.dtype === "F8_E4M3" && 2 * cols === 16 * scale.shape.at(-1)!)
+      ) {
         return { shape: [rows, 2 * cols], dtype: `${t.dtype} (FP4 packed)` };
       }
     }
@@ -112,7 +118,10 @@ function logical(
  * numbered copies of one shape (`ffn.experts.17.w1.weight`) collapse into one
  * matrix named with `*` and a `count`. Quantization scales are dropped and,
  * given `dtype`, FP4 weights packed two per byte report their logical shape.
- * Set `collapseCopies: false` to keep exact tensor names when binding values.
+ * A 3-D `experts` weight bank is shown as [rows, columns] with its leading
+ * expert axis as `count`; unrelated 3-D tensors are omitted.
+ * Set `collapseCopies: false` to keep exact 2-D tensor names when binding
+ * values; batched expert banks are omitted because they require slicing.
  * Order within a block is the input order, often alphabetical for safetensors,
  * not verified execution order. Checkpoint axes are preserved, not transposed
  * to infer input/output roles (for example, GPT-2 Conv1D uses [in, out]).
@@ -139,8 +148,14 @@ export function layoutFromNames(
   >();
   const families: string[] = [];
   for (const [name, t] of all) {
-    if (t.shape.length !== 2 || QUANT.test(name)) continue;
-    const m: LayoutMatrix = { name, ...logical(name, t, all) };
+    const bank = t.shape.length === 3 && /\.experts\./.test(name) &&
+      /(?:\.weight|_weight)$/.test(name) && options.collapseCopies !== false;
+    if ((!bank && t.shape.length !== 2) || QUANT.test(name)) continue;
+    const m: LayoutMatrix = {
+      name,
+      ...logical(name, t, all),
+      ...(bank ? { count: t.shape[0] } : {}),
+    };
     const block = LAYER.exec(name);
     if (!block) {
       (EMBEDDING.test(name) ? first : last).push(m);
@@ -163,7 +178,7 @@ export function layoutFromNames(
     }
     // A second numbered segment inside the block: one of several copies.
     const copy = /^(.*?)\.\d+\.(.*)$/.exec(name.slice(prefix.length));
-    if (!copy || options.collapseCopies === false) {
+    if (bank || !copy || options.collapseCopies === false) {
       entry.matrices.push(m);
       continue;
     }
