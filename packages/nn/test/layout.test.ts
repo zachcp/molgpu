@@ -154,3 +154,76 @@ Deno.test("layoutFromNames collapses experts, drops scales and unpacks FP4", () 
   );
   assertEquals(layoutParameters(exact), layoutParameters(layout));
 });
+
+Deno.test("layoutFromNames includes NVFP4 expert banks without treating convolutions as matrices", () => {
+  // Inkling-2-Small header shapes: fused gate/up and down expert banks.
+  const tensors: [string, { shape: number[]; dtype: string }][] = [
+    ["model.llm.layers.0.mlp.experts.w13_weight", {
+      shape: [384, 4608, 2304],
+      dtype: "U8",
+    }],
+    ["model.llm.layers.0.mlp.experts.w13_weight_scale", {
+      shape: [384, 4608, 288],
+      dtype: "F8_E4M3",
+    }],
+    ["model.llm.layers.0.mlp.experts.w2_weight", {
+      shape: [384, 4608, 1152],
+      dtype: "U8",
+    }],
+    ["model.llm.layers.0.mlp.experts.w2_weight_scale", {
+      shape: [384, 4608, 144],
+      dtype: "F8_E4M3",
+    }],
+    ["model.llm.layers.0.attn.k_sconv.weight", {
+      shape: [1024, 1, 4],
+      dtype: "BF16",
+    }],
+    // Matching the column ratio alone is insufficient evidence of FP4.
+    ["model.llm.layers.0.bad_rows.weight", {
+      shape: [7, 32],
+      dtype: "U8",
+    }],
+    ["model.llm.layers.0.bad_rows.weight_scale", {
+      shape: [8, 2],
+      dtype: "F8_E8M0",
+    }],
+    ["model.llm.layers.0.not_nvfp4.weight", {
+      shape: [7, 32],
+      dtype: "U8",
+    }],
+    ["model.llm.layers.0.not_nvfp4.weight_scale", {
+      shape: [7, 4],
+      dtype: "U8",
+    }],
+  ];
+  const layout = layoutFromNames(tensors);
+  assertEquals(layout.stages[0].matrices, [
+    {
+      name: "model.llm.layers.0.mlp.experts.w13_weight",
+      shape: [4608, 4608],
+      count: 384,
+      dtype: "U8 (FP4 packed)",
+    },
+    {
+      name: "model.llm.layers.0.mlp.experts.w2_weight",
+      shape: [4608, 2304],
+      count: 384,
+      dtype: "U8 (FP4 packed)",
+    },
+    { name: "model.llm.layers.0.bad_rows.weight", shape: [7, 32], dtype: "U8" },
+    {
+      name: "model.llm.layers.0.not_nvfp4.weight",
+      shape: [7, 32],
+      dtype: "U8",
+    },
+  ]);
+  assertEquals(
+    layoutParameters(layout),
+    384 * 4608 * (4608 + 2304) + 2 * 7 * 32,
+  );
+  // No invented 2-D checkpoint keys for value-backed buffer binding.
+  assertEquals(
+    layoutFromNames(tensors, { collapseCopies: false }).stages[0].matrices,
+    layout.stages[0].matrices.slice(2),
+  );
+});

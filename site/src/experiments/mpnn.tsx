@@ -537,8 +537,8 @@ const STYLE = `
   .mpnn-map canvas.letters { height: 147px; }
   .mpnn-map canvas.tall { height: 150px; }
   .mpnn-map canvas.weight { height: 220px; cursor: default; }
-  .mpnn-3d { position: relative; }
-  .mpnn-map canvas.weights3d { height: 440px; cursor: grab; touch-action: none; }
+  .mpnn-3d { position: relative; height: 440px; }
+  .mpnn-map canvas.weights3d { cursor: grab; touch-action: none; }
   .weights-stage { position: absolute; transform: translate(-50%, -100%); pointer-events: none; padding: .05rem .4rem; border-radius: 4px; background: #050a16bb; color: #9fe3d8; font-size: .72rem; font-weight: 600; white-space: nowrap; }
   .mpnn-tip { z-index: 1; position: absolute; pointer-events: none; padding: .2rem .45rem; border-radius: 4px; background: #050a16ee; border: 1px solid #33476a; font-size: .75rem; white-space: nowrap; }
   .mpnn-3d-controls { display: flex; gap: .6rem; align-items: center; }
