@@ -107,3 +107,10 @@ camera, procedural faces and frame scheduling. The stack keeps only the
 model-specific layout, focus and matrix/cell picking; rendering borrows the
 model's storage buffers without copying or taking ownership. Transitions request
 frames only while moving.
+
+ProteinMPNN's 2-D heatmaps likewise use native AutoCanvas and fullscreen shader
+drawing over the same borrowed storage buffers. Matrix palettes, transpose and
+row picking/highlighting remain local. Sized, positioned parents preserve the
+strip and flow layouts; highlights, resize and explicit `draw()` calls request
+frames, while idle maps do not continuously render. Destroy unmounts drawing
+before the model or flow panel releases its buffers.
