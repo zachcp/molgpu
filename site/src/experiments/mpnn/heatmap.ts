@@ -1,6 +1,20 @@
-// A heatmap drawn by raw WebGPU straight from a storage buffer: the fragment
-// shader reads the same GPUBuffer a model op reads or wrote, so what you see
-// is the in-memory tensor, with no CPU copy in between.
+// A native use.gpu fullscreen heatmap over a borrowed model storage buffer.
+// Only the palette and matrix indexing live here; use.gpu owns canvas sizing,
+// bindings, drawing and scheduling. No CPU copy or buffer ownership transfer.
+import {
+  provide,
+  render,
+  unmount,
+  use,
+  useResource,
+  useState,
+  wrap,
+} from "@use-gpu/live";
+import { AutoCanvas } from "@use-gpu/webgpu";
+import { DeviceContext, FullScreen, Pass } from "@use-gpu/workbench";
+import { Queue } from "@use-gpu/frame";
+import type { StorageSource } from "@use-gpu/core";
+import { wgsl } from "@use-gpu/shader/wgsl";
 
 /** How cell values map to colour. */
 export type HeatmapPalette =
@@ -21,18 +35,11 @@ export interface HeatmapOptions {
   readonly transpose?: boolean;
 }
 
-const SHADER = /* wgsl */ `
-struct View {
-  rows: u32, cols: u32, palette: u32, transpose: u32,
-  scale: f32, highlight: i32, width: f32, height: f32,
-}
-@group(0) @binding(0) var<uniform> view: View;
-@group(0) @binding(1) var<storage, read> values: array<f32>;
-
-@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
-  return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
-}
+const SHADER = wgsl`
+@link fn getShape() -> vec4<u32>;
+@link fn getScale() -> f32;
+@link fn getHighlight() -> i32;
+@link fn getValue(i: u32) -> f32;
 
 fn diverging(t: f32) -> vec3<f32> {
   let a = clamp(abs(t), 0.0, 1.0);
@@ -51,47 +58,43 @@ fn magma(t: f32) -> vec3<f32> {
   return mix(c2, c3, (x - 0.66) / 0.34);
 }
 
-@fragment fn fs(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
-  let u = at.x / view.width;
-  let v = at.y / view.height;
+@export fn color(uv: vec2<f32>) -> vec4<f32> {
+  let shape = getShape();
+  let rows = shape.x;
+  let cols = shape.y;
   var row: u32;
   var col: u32;
-  if (view.transpose == 1u) {
-    row = min(u32(u * f32(view.rows)), view.rows - 1u);
-    col = min(u32(v * f32(view.cols)), view.cols - 1u);
+  if (shape.w == 1u) {
+    row = min(u32(uv.x * f32(rows)), rows - 1u);
+    col = min(u32(uv.y * f32(cols)), cols - 1u);
   } else {
-    row = min(u32(v * f32(view.rows)), view.rows - 1u);
-    col = min(u32(u * f32(view.cols)), view.cols - 1u);
+    row = min(u32(uv.y * f32(rows)), rows - 1u);
+    col = min(u32(uv.x * f32(cols)), cols - 1u);
   }
-  let value = values[row * view.cols + col];
+  let value = getValue(row * cols + col);
   var color: vec3<f32>;
-  if (view.palette == 1u) {
-    color = magma(pow(exp(value), 1.0 / view.scale));
-  } else if (view.palette == 2u) {
-    color = magma(value / view.scale);
+  if (shape.z == 1u) {
+    color = magma(pow(exp(value), 1.0 / getScale()));
+  } else if (shape.z == 2u) {
+    color = magma(value / getScale());
   } else {
-    color = diverging(value / view.scale);
+    color = diverging(value / getScale());
   }
-  if (i32(row) == view.highlight) {
+  if (i32(row) == getHighlight()) {
     color = mix(color, vec3<f32>(1.0, 0.92, 0.3), 0.35);
   }
   return vec4<f32>(color, 1.0);
 }
 `;
 
-const pipelines = new WeakMap<GPUDevice, Map<string, GPURenderPipeline>>();
-
-/** One canvas showing one matrix; redraws on resize and highlight changes. */
+/** One matrix in a positioned, sized parent; draw() refreshes live GPU values. */
 export class Heatmap {
   readonly canvas: HTMLCanvasElement;
-  #device: GPUDevice;
-  #context: GPUCanvasContext;
-  #pipeline: GPURenderPipeline;
-  #uniform: GPUBuffer;
-  #group: GPUBindGroup;
+  #fiber: ReturnType<typeof render> | null = null;
+  #invalidate: (() => void) | null = null;
+  #source: StorageSource;
   #options: HeatmapOptions;
   #highlight = -1;
-  #resize: ResizeObserver;
 
   constructor(
     device: GPUDevice,
@@ -100,43 +103,59 @@ export class Heatmap {
     options: HeatmapOptions,
   ) {
     this.canvas = canvas;
-    this.#device = device;
     this.#options = options;
-    this.#context = canvas.getContext("webgpu") as unknown as GPUCanvasContext;
-    const format = navigator.gpu.getPreferredCanvasFormat();
-    this.#context.configure({ device, format, alphaMode: "opaque" });
-    let cache = pipelines.get(device);
-    if (!cache) pipelines.set(device, cache = new Map());
-    let pipeline = cache.get(format);
-    if (!pipeline) {
-      const module = device.createShaderModule({
-        code: SHADER,
-        label: "mpnn:heatmap",
-      });
-      pipeline = device.createRenderPipeline({
-        layout: "auto",
-        vertex: { module, entryPoint: "vs" },
-        fragment: { module, entryPoint: "fs", targets: [{ format }] },
-        label: "mpnn:heatmap",
-      });
-      cache.set(format, pipeline);
-    }
-    this.#pipeline = pipeline;
-    this.#uniform = device.createBuffer({
-      size: 32,
-      usage: 0x0040 | 0x0008, // UNIFORM | COPY_DST
-      label: "mpnn:heatmap:view",
-    });
-    this.#group = device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.#uniform } },
-        { binding: 1, resource: { buffer } },
-      ],
-    });
-    this.#resize = new ResizeObserver(() => this.draw());
-    this.#resize.observe(canvas);
+    const length = options.rows * options.cols;
+    this.#source = {
+      buffer,
+      format: "f32",
+      length,
+      size: [length],
+      version: 0,
+    };
+    this.#fiber = render(
+      provide(
+        DeviceContext,
+        device,
+        wrap(
+          Queue,
+          use(AutoCanvas, {
+            canvas,
+            samples: 1,
+            events: false,
+            picking: false,
+            backgroundColor: [0, 0, 0, 1],
+            children: use(this.#scene),
+          }),
+        ),
+      ),
+    );
   }
+
+  #scene = () => {
+    const [, update] = useState(0);
+    useResource((dispose) => {
+      this.#invalidate = () => update((version) => version + 1);
+      dispose(() => this.#invalidate = null);
+    }, []);
+    const { rows, cols, palette, scale, transpose } = this.#options;
+    return use(Pass, {
+      mode: "fullscreen",
+      children: use(FullScreen, {
+        shader: SHADER,
+        args: [
+          [
+            rows,
+            cols,
+            palette === "probability" ? 1 : palette === "magnitude" ? 2 : 0,
+            transpose ? 1 : 0,
+          ],
+          scale,
+          this.#highlight,
+        ],
+        source: this.#source,
+      }),
+    });
+  };
 
   /** Row under a client-space point, or -1. */
   rowAt(event: MouseEvent): number {
@@ -156,42 +175,15 @@ export class Heatmap {
   }
 
   draw(): void {
-    const ratio = globalThis.devicePixelRatio || 1;
-    const width = Math.max(1, Math.round(this.canvas.clientWidth * ratio));
-    const height = Math.max(1, Math.round(this.canvas.clientHeight * ratio));
-    if (this.canvas.width !== width) this.canvas.width = width;
-    if (this.canvas.height !== height) this.canvas.height = height;
-    const { rows, cols, palette, scale, transpose } = this.#options;
-    const view = new ArrayBuffer(32);
-    new Uint32Array(view, 0, 4).set([
-      rows,
-      cols,
-      palette === "probability" ? 1 : palette === "magnitude" ? 2 : 0,
-      transpose ? 1 : 0,
-    ]);
-    new Float32Array(view, 16, 1)[0] = scale;
-    new Int32Array(view, 20, 1)[0] = this.#highlight;
-    new Float32Array(view, 24, 2).set([width, height]);
-    this.#device.queue.writeBuffer(this.#uniform, 0, view);
-    const encoder = this.#device.createCommandEncoder();
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [{
-        view: this.#context.getCurrentTexture().createView(),
-        loadOp: "clear",
-        storeOp: "store",
-        clearValue: [0, 0, 0, 1],
-      }],
-    });
-    pass.setPipeline(this.#pipeline);
-    pass.setBindGroup(0, this.#group);
-    pass.draw(3);
-    pass.end();
-    this.#device.queue.submit([encoder.finish()]);
+    this.#invalidate?.();
   }
 
   destroy(): void {
-    this.#resize.disconnect();
-    this.#context.unconfigure();
-    this.#uniform.destroy();
+    if (this.#fiber) unmount(this.#fiber);
+    this.#fiber = null;
+    const context = this.canvas.getContext(
+      "webgpu",
+    ) as unknown as GPUCanvasContext;
+    context.unconfigure();
   }
 }

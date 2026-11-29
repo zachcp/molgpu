@@ -82,7 +82,7 @@ export class FlowPanel {
             column.colLabels.map((l) => `<i>${l}</i>`).join("")
           }</div>`
           : `<div class="mpnn-flow-cols"></div>`) +
-        `<div class="mpnn-flow-body"><span class="mpnn-flow-gutter"></span><canvas></canvas></div>`;
+        `<div class="mpnn-flow-body"><span class="mpnn-flow-gutter"></span><div class="mpnn-flow-map"><canvas></canvas></div></div>`;
       row.append(element);
       const canvas = element.querySelector("canvas")!;
       const gutter = column.rowLabels

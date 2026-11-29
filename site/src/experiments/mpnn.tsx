@@ -531,12 +531,14 @@ const STYLE = `
   .mpnn-maps { grid-column: 1 / -1; display: grid; gap: .55rem; }
   .mpnn-map p { margin: 0 0 .2rem; color: #93a4bf; }
   .mpnn-map p strong { color: #dbe4f3; font-weight: 600; }
-  .mpnn-map canvas { display: block; width: 100%; height: 72px; border-radius: 4px; cursor: crosshair; }
+  .mpnn-map canvas { display: block; width: 100%; height: 100%; border-radius: 4px; cursor: crosshair; }
+  .mpnn-heatmap { position: relative; height: 72px; min-width: 0; }
   .mpnn-strip { display: grid; grid-template-columns: .9rem 1fr; gap: .25rem; }
   .mpnn-strip > span { height: 147px; display: grid; grid-template-rows: repeat(21, 1fr); align-items: center; font-size: 6.5px; line-height: 1; font-style: normal; color: #93a4bf; text-align: center; }\n  .mpnn-strip i { font-style: normal; }
-  .mpnn-map canvas.letters { height: 147px; }
-  .mpnn-map canvas.tall { height: 150px; }
-  .mpnn-map canvas.weight { height: 220px; cursor: default; }
+  .mpnn-heatmap.letters { height: 147px; }
+  .mpnn-heatmap.tall { height: 150px; }
+  .mpnn-heatmap.weight { height: 220px; }
+  .mpnn-map canvas.weight { cursor: default; }
   .mpnn-3d { position: relative; height: 440px; }
   .mpnn-map canvas.weights3d { cursor: grab; touch-action: none; }
   .weights-stage { position: absolute; transform: translate(-50%, -100%); pointer-events: none; padding: .05rem .4rem; border-radius: 4px; background: #050a16bb; color: #9fe3d8; font-size: .72rem; font-weight: 600; white-space: nowrap; }
@@ -569,7 +571,8 @@ const STYLE = `
   .mpnn-flow-cols { display: flex; height: 2.4em; margin-left: var(--gutter, 0); }
   .mpnn-flow-cols i { flex: 1; min-width: 0; overflow: hidden; font-style: normal; font-size: 6.5px; color: #93a4bf; writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; }
   .mpnn-flow-body { display: flex; gap: 2px; height: var(--flow-h, 320px); }
-  .mpnn-flow-body canvas { flex: 1; min-width: 0; height: 100%; display: block; border-radius: 3px; }
+  .mpnn-flow-map { position: relative; flex: 1; min-width: 0; }
+  .mpnn-flow-body canvas { width: 100%; height: 100%; display: block; border-radius: 3px; }
   .mpnn-flow-body canvas.residues { cursor: crosshair; }
   .mpnn-flow-gutter { display: grid; width: 4.6rem; flex: none; align-items: center; font-size: clamp(0px, calc(var(--row-h, 8px) * .85), 9px); line-height: 1; color: #93a4bf; overflow: hidden; }
   .mpnn-flow-gutter i { font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
@@ -607,13 +610,13 @@ const MAPS = `
     <div class="mpnn-pipeline" data-pipeline></div>
     <p class="mpnn-step" data-step-label></p>
     <div class="mpnn-flows" data-flows></div></div>
-  <div class="mpnn-map"><p><strong>Structure-only P(aa)</strong>: decoder output with no sequence · residues across, A–X down · hover to select</p><div class="mpnn-strip">${LETTER_GUTTER}<canvas class="letters" data-map="structure"></canvas></div></div>
-  <div class="mpnn-map"><p><strong>Conditional P(aa)</strong>: each residue sees every other native residue</p><div class="mpnn-strip">${LETTER_GUTTER}<canvas class="letters" data-map="conditional"></canvas></div></div>
-  <div class="mpnn-map"><label><span><strong>Encoder node embeddings h_V</strong>: residues across, 128 channels down</span><select data-layer aria-label="Encoder layer"><option value="0">layer 1</option><option value="1">layer 2</option><option value="2" selected>layer 3 (encoder output)</option></select></label><canvas class="tall" data-map="nodes"></canvas></div>
+  <div class="mpnn-map"><p><strong>Structure-only P(aa)</strong>: decoder output with no sequence · residues across, A–X down · hover to select</p><div class="mpnn-strip">${LETTER_GUTTER}<div class="mpnn-heatmap letters"><canvas class="letters" data-map="structure"></canvas></div></div></div>
+  <div class="mpnn-map"><p><strong>Conditional P(aa)</strong>: each residue sees every other native residue</p><div class="mpnn-strip">${LETTER_GUTTER}<div class="mpnn-heatmap letters"><canvas class="letters" data-map="conditional"></canvas></div></div></div>
+  <div class="mpnn-map"><label><span><strong>Encoder node embeddings h_V</strong>: residues across, 128 channels down</span><select data-layer aria-label="Encoder layer"><option value="0">layer 1</option><option value="1">layer 2</option><option value="2" selected>layer 3 (encoder output)</option></select></label><div class="mpnn-heatmap tall"><canvas class="tall" data-map="nodes"></canvas></div></div>
   <div class="mpnn-map"><label><span><strong>Weights in 3D</strong>: each matrix a slab coloured from its GPU buffer, in forward-pass order · width = inputs, height = outputs (PyTorch [out, in]) · drag to orbit · scroll to zoom · click a plane to show it below</span><span class="mpnn-3d-controls"><span>spacing <input type="range" data-gap min="0.1" max="3" step="0.05" value="0.6" aria-label="Stack spacing"></span><button type="button" data-stack>Unstack</button></span></label><div class="mpnn-3d"><canvas class="weights3d" data-map="weights3d"></canvas><div class="mpnn-tip" data-tip hidden></div></div>
     <p class="mpnn-stats">Current step's activations · residues across, channels down</p>
-    <canvas class="tall" data-map="activation"></canvas></div>
-  <div class="mpnn-map"><label><span><strong>Weights</strong>: the GPU buffers the forward pass reads · blue negative, orange positive</span><select data-weight aria-label="Weight matrix"></select></label><canvas class="weight" data-map="weight"></canvas></div>`;
+    <div class="mpnn-heatmap tall"><canvas class="tall" data-map="activation"></canvas></div></div>
+  <div class="mpnn-map"><label><span><strong>Weights</strong>: the GPU buffers the forward pass reads · blue negative, orange positive</span><select data-weight aria-label="Weight matrix"></select></label><div class="mpnn-heatmap weight"><canvas class="weight" data-map="weight"></canvas></div></div>`;
 
 /** The hovered residue's two distributions as paired bars. */
 function residuePanel(data: StructureData, run: MpnnRun, i: number): string {
