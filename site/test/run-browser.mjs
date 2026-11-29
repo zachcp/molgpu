@@ -1754,6 +1754,42 @@ Deno.test("site landing page and maintained gallery routes", async () => {
       await page.locator("#experiment-canvas").getAttribute("data-recovery"),
     );
     assert(recovery > 0.3 && recovery <= 1, `native recovery ${recovery}`);
+    // Dense flows scroll locally; the page, controls and probability strips fit.
+    for (const width of [1280, 761, 760, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll(".mpnn-heatmap canvas")].every((canvas) =>
+          Math.abs(canvas.clientWidth - canvas.parentElement.clientWidth) <= 1
+        )
+      );
+      assert(
+        await page.evaluate(() =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          [...document.querySelectorAll(
+            ".mpnn-layout input, .mpnn-layout select, .mpnn-layout button, [data-map=conditional]",
+          )].every((element) => {
+            const box = element.getBoundingClientRect();
+            return box.width > 0 && box.left >= 0 && box.right <= innerWidth;
+          })
+        ),
+        `ProteinMPNN content fits at ${width}px`,
+      );
+    }
+    const encoderFlow = page.getByRole("region", {
+      name: "Encoder: backbone in, structure embeddings out.",
+    });
+    await page.getByRole("slider", { name: "Forward-pass step" }).focus();
+    await page.keyboard.press("Tab");
+    assert(
+      await encoderFlow.evaluate((element) =>
+        element === document.activeElement
+      ),
+    );
+    await page.keyboard.press("ArrowRight", { delay: 100 });
+    await page.waitForFunction(() =>
+      document.querySelector("[data-flows] [role=region]").scrollLeft > 0
+    );
+    await page.setViewportSize({ width: 1280, height: 900 });
     // Hovering a residue column of a probability strip selects that residue.
     const stripLocator = page.locator("[data-map=conditional]");
     await stripLocator.scrollIntoViewIfNeeded();

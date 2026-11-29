@@ -62,7 +62,14 @@ export class FlowPanel {
     heading.innerHTML = title;
     const row = document.createElement("div");
     row.className = "mpnn-flow-row";
-    this.element.append(heading, row);
+    const scroll = document.createElement("div");
+    scroll.className = "mpnn-flow-scroll";
+    scroll.tabIndex = 0;
+    scroll.setAttribute("role", "region");
+    scroll.ariaLabel = heading.querySelector("strong")?.textContent ??
+      "Matrix flow";
+    scroll.append(row);
+    this.element.append(heading, scroll);
     host.append(this.element);
     for (const column of columns) {
       if (column.op) {

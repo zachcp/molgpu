@@ -114,3 +114,7 @@ row picking/highlighting remain local. Sized, positioned parents preserve the
 strip and flow layouts; highlights, resize and explicit `draw()` calls request
 frames, while idle maps do not continuously render. Destroy unmounts drawing
 before the model or flow panel releases its buffers.
+
+On narrow screens, ProteinMPNN controls and probability strips fit the page.
+Dense encoder/decoder flows retain their matrix width inside named, focusable
+scroll regions; use the horizontal scrollbar or keyboard to reach later columns.
