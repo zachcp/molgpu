@@ -57,6 +57,7 @@ export const HomePage = () => (
       </p>
       <div className="actions">
         <a className="button primary" href="#demos">Explore the demo</a>
+        <a className="button" href="#experiments">Explore experiments</a>
         <a className="button" href={packageReadme("viewer")}>
           Read the viewer API
         </a>

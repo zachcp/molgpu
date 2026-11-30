@@ -287,6 +287,23 @@ Deno.test("site landing page and maintained gallery routes", async () => {
     );
     await page.setViewportSize({ width: 960, height: 720 });
 
+    const nav = page.getByRole("navigation", { name: "Primary navigation" });
+    const experimentsLink = nav.getByRole("link", { name: "Experiments" });
+    for (
+      const link of [
+        experimentsLink,
+        page.getByRole("link", { name: "Explore experiments" }),
+      ]
+    ) {
+      await link.click();
+      await page.waitForURL("**/#experiments");
+      await page.getByRole("heading", { name: "Experiments", level: 1 })
+        .waitFor();
+      assertEquals(await experimentsLink.getAttribute("aria-current"), "page");
+      await nav.getByRole("link", { name: "Overview" }).click();
+      await page.waitForSelector("#hero-title");
+    }
+
     // Local data for examples and bundler-free pages is served from /data/
     // and its structure files stay byte-identical to the io fixtures.
     const manifest =
@@ -1586,7 +1603,8 @@ Deno.test("site landing page and maintained gallery routes", async () => {
       ),
       "reveal stays within a narrow viewport",
     );
-    await page.getByRole("link", { name: "Experiments", exact: true }).click();
+    await page.getByRole("main").getByRole("link", { name: "Experiments" })
+      .click();
     await page.waitForSelector(".experiment-list");
     assertEquals(await page.locator("#experiment-canvas canvas").count(), 0);
     route = "pluckable backbone";
@@ -2070,7 +2088,8 @@ Deno.test("site landing page and maintained gallery routes", async () => {
     await page.click("[data-stack]");
     await page.waitForSelector('[data-arrangement="unstacked"]');
     await assertStackFramed(page);
-    await page.getByRole("link", { name: "Experiments", exact: true }).click();
+    await page.getByRole("main").getByRole("link", { name: "Experiments" })
+      .click();
     await page.waitForSelector(".experiment-list");
     assertEquals(await page.locator("#experiment-canvas canvas").count(), 0);
     assertEquals(

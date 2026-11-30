@@ -6,7 +6,6 @@ import { packageReadme } from "./links.ts";
 
 type Page = "home" | "demos" | "experiments";
 
-// Experiments are routed but deliberately absent from the navigation.
 const pageFromHash = (): Page =>
   location.hash.startsWith("#demos")
     ? "demos"
@@ -37,6 +36,12 @@ export const App = () => {
           </a>
           <a href="#demos" aria-current={page === "demos" ? "page" : undefined}>
             Demos
+          </a>
+          <a
+            href="#experiments"
+            aria-current={page === "experiments" ? "page" : undefined}
+          >
+            Experiments
           </a>
           <a href={packageReadme("viewer")}>API</a>
           <a href="https://github.com/zachcp/molgpu">GitHub</a>

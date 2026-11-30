@@ -57,14 +57,14 @@ deno task build:site
 deno task test:site
 ```
 
-## Hidden experiments
+## Experiments
 
-`#experiments` lists standalone sketches that are built into the site but absent
-from its public navigation. `#experiments/reveal` compares full atoms with an
-outlined cartoon under one orbit camera. Drag its vertical divider, or focus it
-and use Left/Right and Home/End. Both scenes stay mounted; only the fullscreen
-shader's split changes. This deliberately renders two views, not a cheaper
-single-pass representation.
+`#experiments` lists standalone sketches and is linked from the homepage and
+primary navigation. `#experiments/reveal` compares full atoms with an outlined
+cartoon under one orbit camera. Drag its vertical divider, or focus it and use
+Left/Right and Home/End. Both scenes stay mounted; only the fullscreen shader's
+split changes. This deliberately renders two views, not a cheaper single-pass
+representation.
 
 The reveal's `assets/6cun.bcif` is from <https://models.rcsb.org/6cun.bcif>
 (RCSB PDB, downloaded 2026-11-25). It contains engineered cytochrome c with HEC
