@@ -2088,6 +2088,25 @@ Deno.test("site landing page and maintained gallery routes", async () => {
     await page.click("[data-stack]");
     await page.waitForSelector('[data-arrangement="unstacked"]');
     await assertStackFramed(page);
+    route = "Genomic and RNA foundation model layouts";
+    for (
+      const [id, stages, matrices] of [
+        ["TogetherComputer/evo-1-8k-base", 33, 161],
+        ["InstaDeepAI/nucleotide-transformer-v2-50m-multi-species", 14, 77],
+        ["Taykhoom/RNAErnie", 14, 78],
+      ]
+    ) {
+      await page.selectOption("[data-model-picker]", id);
+      await page.waitForSelector(
+        `[data-stack-canvas][data-planes="${matrices}"]`,
+      );
+      await page.waitForSelector('#experiment-canvas[data-model="ready"]');
+      assertStringIncludes(
+        await page.locator("[data-stats]").textContent(),
+        `${stages} stages · ${matrices} matrices`,
+      );
+      await assertStackFramed(page);
+    }
     await page.getByRole("main").getByRole("link", { name: "Experiments" })
       .click();
     await page.waitForSelector(".experiment-list");

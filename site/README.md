@@ -102,6 +102,11 @@ directly. Larger files, packed-FP4 headers and matrices exceeding the GPU
 allocation limit remain shape-only; no full checkpoint download or FP4
 dequantization is implied by a catalog view.
 
+The genomic entries include Evo 1 (8K base) and Nucleotide Transformer v2 (50M,
+multi-species). The RNA entry is RNAErnie (the Taykhoom port). Like the protein
+language models, these entries show matrix shapes only, not inference or
+molecular structures.
+
 Model and ProteinMPNN weight stacks use native use.gpu canvas, orbit controls,
 camera, procedural faces and frame scheduling. The stack keeps only the
 model-specific layout, focus and matrix/cell picking; rendering borrows the
