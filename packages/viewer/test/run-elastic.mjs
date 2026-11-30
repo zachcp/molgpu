@@ -181,10 +181,19 @@ Deno.test("elastic network", async (t) => {
         ([name, args]) => globalThis.__elastic[name](...args),
         [name, args],
       );
+    const open = async (withoutLoop) => {
+      await page.goto(
+        `http://127.0.0.1:${PORT}/${withoutLoop ? "?no-loop" : ""}`,
+      );
+      await page.waitForFunction(() => globalThis.__elastic?.mounted);
+      await call("load", "1crn");
+    };
     const counters = () =>
       page.evaluate(() => ({
         ...globalThis.__elastic.testing,
         last: null,
+        reports: globalThis.__elastic.reports,
+        submissions: globalThis.__elastic.submissions,
         counters: globalThis.__elastic.counters(),
       }));
     const healthy = async () => {
@@ -265,11 +274,22 @@ Deno.test("elastic network", async (t) => {
     await t.step(
       "pause dispatches nothing and requests no repaint",
       async () => {
+        await frames(4);
         const before = await counters();
         await frames(30);
         const after = await counters();
         assertEquals(after.batches, before.batches);
         assertEquals(after.repaints, before.repaints);
+        assertEquals(
+          after.submissions,
+          before.submissions,
+          "paused GPU must settle",
+        );
+        assertEquals(
+          after.reports,
+          before.reports,
+          "paused status must settle",
+        );
       },
     );
 
@@ -289,6 +309,45 @@ Deno.test("elastic network", async (t) => {
         before.counters.geometryBuilds,
       );
     });
+
+    await t.step(
+      "fallback catch-up matches SyncLoop and pauses",
+      async () => {
+        const expectedNodes = await call("readNodes");
+        const expectedCoordinates = await call("readCoordinates");
+        await open(true);
+        await update({ mode: "spacefill", step: 0 });
+        await reach(0);
+        await update({ step: 2000 });
+        assert(
+          await page.evaluate(() => globalThis.__elastic.status.lagging),
+          "fallback must catch up across multiple frames",
+        );
+        await reach(2000);
+        assertEquals(await call("readNodes"), expectedNodes);
+        assertEquals(await call("readCoordinates"), expectedCoordinates);
+        await frames(4);
+        const before = await counters();
+        await frames(30);
+        const after = await counters();
+        assertEquals(after.batches, before.batches);
+        assertEquals(after.repaints, before.repaints);
+        assertEquals(
+          after.submissions,
+          before.submissions,
+          "fallback GPU must settle",
+        );
+        assertEquals(
+          after.reports,
+          before.reports,
+          "fallback status must settle",
+        );
+        await healthy();
+        await open(false);
+        await update({ mode: "spacefill", step: 2000 });
+        await reach(2000);
+      },
+    );
 
     await t.step("a backward step replays bitwise", async () => {
       const at2000 = await call("readNodes");
@@ -612,30 +671,54 @@ Deno.test("elastic network", async (t) => {
       },
     );
 
-    await t.step("replacement and unmount release every buffer", async () => {
-      await update({
-        mode: "spacefill",
-        id: "1crn",
-        step: 0,
-        maxStepsPerFrame: 20,
-      });
-      await reach(0);
-      await update({ step: 50_000 });
-      await frames(5);
-      await update({ version: 2 });
-      await frames(5);
-      await update({ version: 3 });
-      await frames(2);
-      await update({ mode: "none" });
-      await frames(10);
-      await page.evaluate(() =>
-        globalThis.__elastic.device.queue.onSubmittedWorkDone()
+    for (const withoutLoop of [false, true]) {
+      await t.step(
+        `${
+          withoutLoop ? "fallback" : "SyncLoop"
+        }: replacement and unmount release every buffer`,
+        async () => {
+          if (withoutLoop) await open(true);
+          await update({
+            mode: "spacefill",
+            id: "1crn",
+            step: 0,
+            maxStepsPerFrame: 20,
+          });
+          await reach(0);
+          await update({ step: 50_000 });
+          await frames(5);
+          await update({ version: 2 });
+          await frames(5);
+          await update({ version: 3 });
+          await frames(2);
+          await update({ mode: "none" });
+          await frames(10);
+          await page.evaluate(() =>
+            globalThis.__elastic.device.queue.onSubmittedWorkDone()
+          );
+          await frames(5);
+          const before = await counters();
+          assertEquals(
+            before.counters.ownedBuffers.live,
+            baseline,
+            "owned buffers after unmount",
+          );
+          await frames(10);
+          const after = await counters();
+          assertEquals(
+            after.batches,
+            before.batches,
+            "no integration after unmount",
+          );
+          assertEquals(
+            after.repaints,
+            before.repaints,
+            "no repaint after unmount",
+          );
+          await healthy();
+        },
       );
-      await frames(5);
-      const after = (await counters()).counters.ownedBuffers.live;
-      assertEquals(after, baseline, "owned buffers after unmount");
-      await healthy();
-    });
+    }
   } finally {
     await browser?.close();
     await server.shutdown();

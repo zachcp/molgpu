@@ -2,9 +2,10 @@
  * WebGPU harness for <ElasticNetwork>. run-elastic.mjs builds it with vite
  * and drives it through `window.__elastic`.
  */
-import { React, render, useState } from "@use-gpu/live";
+import { provide, React, render, useState } from "@use-gpu/live";
 import type { LiveElement } from "@use-gpu/live";
 import { AutoCanvas, WebGPU } from "@use-gpu/webgpu";
+import { LoopContext, TimeContext } from "@use-gpu/frame";
 import {
   AmbientLight,
   DirectionalLight,
@@ -32,6 +33,8 @@ void React;
 
 enableInstrumentation();
 
+const withoutLoop = new URLSearchParams(location.search).has("no-loop");
+
 interface State {
   mode: "none" | "spacefill" | "ribbon";
   id: string;
@@ -56,6 +59,8 @@ interface Probe {
   failure: string | null;
   device: GPUDevice | null;
   status: ElasticNetworkStatus | null;
+  reports: number;
+  submissions: number;
   /** `ready` of the first coordinates seen below the provider per network. */
   firstReady: boolean | null;
   coordinates: { buffer: GPUBuffer; count: number; generation: number } | null;
@@ -88,6 +93,8 @@ const probe: Probe = {
   failure: null,
   device: null,
   status: null,
+  reports: 0,
+  submissions: 0,
   firstReady: null,
   coordinates: null,
   snapshot: null,
@@ -110,6 +117,11 @@ GPUAdapter.prototype.requestDevice = async function (
 ) {
   const device = await request.apply(this, args);
   probe.device = device;
+  const submit = device.queue.submit.bind(device.queue);
+  device.queue.submit = (commands) => {
+    probe.submissions++;
+    submit(commands);
+  };
   device.addEventListener("uncapturederror", (event) => {
     probe.errors.push((event as GPUUncapturedErrorEvent).error.message);
   });
@@ -145,6 +157,7 @@ const network = (id: string, version: number) => {
 let waiters: (() => void)[] = [];
 const onStatus = (status: ElasticNetworkStatus) => {
   probe.status = status;
+  probe.reports++;
   const pending = waiters;
   waiters = [];
   pending.forEach((wake) => wake());
@@ -174,7 +187,12 @@ const SnapshotProbe = (): null => {
   return null;
 };
 
-const Scene = ({ state }: { state: State }): LiveElement => {
+const Scene = (
+  { state, report }: {
+    state: State;
+    report: (status: ElasticNetworkStatus) => void;
+  },
+): LiveElement => {
   if (state.mode === "none" || !structures.has(state.id)) return null;
   const data = structures.get(state.id)!;
   return (
@@ -188,7 +206,7 @@ const Scene = ({ state }: { state: State }): LiveElement => {
         maxStepsPerFrame={state.maxStepsPerFrame}
         record={state.record}
         tug={state.tug}
-        onStatus={onStatus}
+        onStatus={report}
       >
         <CoordinateProbe />
         {state.mode === "ribbon"
@@ -207,6 +225,13 @@ const Scene = ({ state }: { state: State }): LiveElement => {
 let current: State;
 
 const App = (): LiveElement => {
+  // Match the documented caller-owned status example. Redundant reports must
+  // not keep a paused native frame loop alive through parent state updates.
+  const [, setStatus] = useState<ElasticNetworkStatus | null>(null);
+  const report = (status: ElasticNetworkStatus) => {
+    onStatus(status);
+    setStatus(status);
+  };
   const [state, setState] = useState<State>({
     mode: "none",
     id: "1crn",
@@ -236,7 +261,7 @@ const App = (): LiveElement => {
           color={[1, 1, 1]}
           intensity={0.8}
         />
-        <Scene state={state} />
+        <Scene state={state} report={report} />
       </Pass>
     </OrbitCamera>
   );
@@ -312,7 +337,17 @@ const Root = (): LiveElement => (
     }}
   >
     <AutoCanvas selector="#root" samples={4} backgroundColor={[0, 0, 0, 1]}>
-      <App />
+      {
+        /* ComputeBuffer still needs RenderContext. Mask the loop and clock to
+          exercise the same defaults as a caller without a scheduler. */
+      }
+      {withoutLoop
+        ? provide(
+          LoopContext,
+          LoopContext.initialValue!,
+          provide(TimeContext, TimeContext.initialValue!, <App />),
+        )
+        : <App />}
     </AutoCanvas>
   </WebGPU>
 );
