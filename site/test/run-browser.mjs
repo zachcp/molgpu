@@ -1760,6 +1760,48 @@ Deno.test("site landing page and maintained gallery routes", async () => {
       ),
       "string experiment has no horizontal overflow",
     );
+    route = "Reseek structural alphabet experiment";
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("http://127.0.0.1:5190/#experiments/reseek");
+    const reseekCanvas = page.locator(
+      '.reseek-viewport[data-webgpu="ready"] canvas',
+    );
+    await reseekCanvas.waitFor();
+    const letters = page.getByRole("group", { name: "Structural sequence" })
+      .getByRole("button");
+    assertEquals(await letters.count(), 46);
+    const reseekDetail = page.locator(".reseek-detail");
+    assertStringIncludes(
+      await reseekDetail.innerText(),
+      "Source window: 19–25.",
+    );
+    const initialWindow = await reseekCanvas.screenshot();
+    await letters.nth(10).click();
+    assertStringIncludes(
+      await reseekDetail.innerText(),
+      "Source window: 8–14.",
+    );
+    await letters.nth(10).press("ArrowRight");
+    assertEquals(await letters.nth(11).getAttribute("aria-pressed"), "true");
+    await letters.nth(11).press("End");
+    assertStringIncludes(
+      await reseekDetail.innerText(),
+      "Carried from residue 43;",
+    );
+    assertStringIncludes(
+      await reseekDetail.innerText(),
+      "Source window: 40–46.",
+    );
+    assert(
+      !initialWindow.equals(await reseekCanvas.screenshot()),
+      "the rendered molecule changes with the selected window",
+    );
+    await letters.nth(45).press("Home");
+    assertStringIncludes(
+      await reseekDetail.innerText(),
+      "Carried from residue 4;",
+    );
+    assertStringIncludes(await reseekDetail.innerText(), "Source window: 1–7.");
     route = "ProteinMPNN experiment";
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("http://127.0.0.1:5190/#experiments/mpnn?structure=1crn");
