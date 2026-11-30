@@ -528,7 +528,8 @@ const STYLE = `
   .mpnn-bar .s { top: 0; background: #4cc3b5; }
   .mpnn-bar .c { bottom: 0; background: #f08a4b; }
   .mpnn-bars small { color: #93a4bf; text-align: right; }
-  .mpnn-maps { grid-column: 1 / -1; display: grid; gap: .55rem; }
+  .mpnn-maps { grid-column: 1 / -1; display: grid; gap: .55rem; min-width: 0; }
+  .mpnn-map { min-width: 0; }
   .mpnn-map p { margin: 0 0 .2rem; color: #93a4bf; }
   .mpnn-map p strong { color: #dbe4f3; font-weight: 600; }
   .mpnn-map canvas { display: block; width: 100%; height: 100%; border-radius: 4px; cursor: crosshair; }
@@ -546,7 +547,7 @@ const STYLE = `
   .mpnn-3d-controls { display: flex; gap: .6rem; align-items: center; }
   .mpnn-layout .mpnn-3d-controls button { position: static; padding: .15rem .7rem; border: 1px solid #33476a; border-radius: 4px; background: #15213a; color: inherit; font: inherit; cursor: pointer; }
   .mpnn-forward { display: grid; grid-template-columns: auto auto auto 1fr; gap: .4rem; align-items: center; margin: .45rem 0 .3rem; }
-  .mpnn-forward input { width: 100%; }
+  .mpnn-forward input { width: 100%; min-width: 0; }
   .mpnn-layout .mpnn-forward button { position: static; padding: .15rem .6rem; border: 1px solid #33476a; border-radius: 4px; background: #15213a; color: inherit; font: inherit; cursor: pointer; }
   .mpnn-pipeline { display: flex; flex-wrap: wrap; gap: 2px; margin: .2rem 0 .35rem; }
   .mpnn-pipeline i { flex: 1 0 6px; height: 8px; border-radius: 2px; background: #1d2a3f; cursor: pointer; }
@@ -560,9 +561,12 @@ const STYLE = `
   .mpnn-step { margin: 0 0 .25rem; color: #dbe4f3; }
   .mpnn-step small { color: #93a4bf; }
   .mpnn-flows { display: grid; gap: .7rem; }
+  .mpnn-flow { min-width: 0; }
   .mpnn-flow-title { margin: 0 0 .3rem; color: #93a4bf; }
   .mpnn-flow-title strong { color: #dbe4f3; }
-  .mpnn-flow-row { display: flex; align-items: stretch; gap: .25rem; }
+  .mpnn-flow-scroll { overflow-x: auto; }
+  .mpnn-flow-scroll:focus-visible { outline: 2px solid #7ed6cc; outline-offset: -2px; }
+  .mpnn-flow-row { display: flex; align-items: stretch; gap: .25rem; min-width: 64rem; }
   .mpnn-flow-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; border: 1px solid transparent; border-radius: 6px; padding: 2px; transition: border-color .2s, background .2s; }
   .mpnn-flow-col.active { border-color: #f5d74c; background: #f5d74c14; }
   .mpnn-flow-col p { margin: 0 0 .15rem; height: 4.6em; overflow: hidden; line-height: 1.15; font-size: .72rem; }
@@ -583,7 +587,11 @@ const STYLE = `
   .mpnn-flow-col[data-column=W_s]:has(.mpnn-flow-gutter) .mpnn-flow-cols { --gutter: calc(.9rem + 2px); }
   .mpnn-flow-op { flex: none; width: 2.6rem; display: flex; flex-direction: column; justify-content: center; align-items: center; color: #9fe3d8; font-size: .62rem; text-align: center; line-height: 1.1; }
   .mpnn-flow-op b { font-size: 1.3rem; color: #f5d74c; }
-  @media (max-width: 760px) { .mpnn-layout { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) {
+    .experiment:has(.mpnn-layout) header { flex-wrap: wrap; }
+    .mpnn-layout { grid-template-columns: minmax(0, 1fr); }
+    .mpnn-maps label { flex-wrap: wrap; }
+  }
 `;
 
 const SIDE = `
