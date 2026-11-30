@@ -15,8 +15,8 @@ import {
 export type Value = number | number[];
 /** Two spline control values with the same shape as the endpoints. */
 export type Knots = readonly [Value, Value];
-/** Interpolate one segment at eased fraction `t`. `target` is unused (kept for the upstream shape). */
-export type Spline = (target: unknown, t: number) => Value;
+/** Interpolate one segment at eased fraction `t`. */
+export type Spline = (t: number) => Value;
 export type Ease = "linear" | "cosine" | "hold" | "bezier";
 
 /** A normalized frame, as createCurve builds it. */
@@ -26,14 +26,6 @@ export interface Frame {
   readonly ease?: Ease;
   readonly bezier?: readonly number[];
   readonly knots?: Knots;
-  readonly speed?: number;
-  readonly in?: number;
-  readonly out?: number;
-}
-
-export interface EasingType {
-  spline(a: Value, b: Value, knots?: Knots): Spline;
-  measure(a: Value, b: Value): number;
 }
 
 const component = (v: Value, i: number): number =>
@@ -59,15 +51,14 @@ const measure = (a: Value, b: Value, angle: boolean): number =>
     }, 0),
   );
 
-function spline(
+export function spline(
   a: Value,
   b: Value,
   knots: Knots | undefined,
   angle: boolean,
 ): Spline {
   if (!knots) {
-    return (_target, t) =>
-      zip(a, b, (x, y) => angle ? clerp(x, y, t) : lerp(x, y, t));
+    return (t) => zip(a, b, (x, y) => angle ? clerp(x, y, t) : lerp(x, y, t));
   }
   let [k1, k2] = knots;
   if (angle) {
@@ -75,8 +66,7 @@ function spline(
     k2 = zip(k1, k2, (x, y) => clerp(x, y, 1));
     b = zip(k2, b, (x, y) => clerp(x, y, 1));
   }
-  return (_target, t) =>
-    zip4(a, k1, k2, b, (x, y, z, w) => cubicBezier(t, x, y, z, w));
+  return (t) => zip4(a, k1, k2, b, (x, y, z, w) => cubicBezier(t, x, y, z, w));
 }
 
 function autoKnots(
@@ -115,41 +105,30 @@ function autoKnots(
   return [pairs.map((pair) => pair[0]), pairs.map((pair) => pair[1])];
 }
 
-const type = (name: string): EasingType | undefined =>
-  name === "number" || name === "angle"
-    ? {
-      spline: (a, b, knots) => spline(a, b, knots, name === "angle"),
-      measure: (a, b) => measure(a, b, name === "angle"),
-    }
-    : undefined;
-
-export const easingType: (name: string) => EasingType | undefined = type;
 export const bezier = (fraction: number, knots: readonly number[]): number =>
   bezierEase(fraction, knots[0], knots[1], knots[2], knots[3]);
 
-export function automatic(frames: readonly Frame[], name: string): Frame[] {
-  const et = type(name)!;
+export function automatic(frames: readonly Frame[], angle: boolean): Frame[] {
   const n = frames.length;
   const intervals = frames.slice(0, -1).map((frame, i) => ({
     duration: frames[i + 1].time - frame.time,
-    knots: frame.knots ??
-      autoKnots(
-        frames[i - 1]?.value ?? frame.value,
-        frame.value,
-        frames[i + 1].value,
-        frames[i + 2]?.value ?? frames[i + 1].value,
-        name === "angle",
-      ),
+    knots: autoKnots(
+      frames[i - 1]?.value ?? frame.value,
+      frame.value,
+      frames[i + 1].value,
+      frames[i + 2]?.value ?? frames[i + 1].value,
+      angle,
+    ),
   }));
   const arcLengths = intervals.map(({ knots }, i) => {
-    const sp = et.spline(frames[i].value, frames[i + 1].value, knots);
-    if (et.measure(frames[i].value, frames[i + 1].value) === 0) return 0;
+    const a = frames[i].value, b = frames[i + 1].value;
+    if (measure(a, b, angle) === 0) return 0;
+    const interpolate = spline(a, b, knots, angle);
     return makeArcLengthMap((t1: number, t2: number) =>
-      et.measure(sp(null, t1), sp(null, t2))
+      measure(interpolate(t1), interpolate(t2), angle)
     ).length;
   });
-  const speeds = frames.map((frame, i) => {
-    if (frame.speed !== undefined) return frame.speed;
+  const speeds = frames.map((_, i) => {
     const duration = (intervals[i - 1]?.duration ?? 0) +
       (intervals[i]?.duration ?? 0);
     const distance = (arcLengths[i - 1] ?? 0) + (arcLengths[i] ?? 0);
@@ -166,8 +145,6 @@ export function automatic(frames: readonly Frame[], name: string): Frame[] {
         arcLengths[i],
         speeds[i],
         speeds[i + 1],
-        frames[i].out,
-        frames[i + 1].in,
       ),
     })),
     { time: frames[n - 1].time, value: frames[n - 1].value },

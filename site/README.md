@@ -57,14 +57,14 @@ deno task build:site
 deno task test:site
 ```
 
-## Hidden experiments
+## Experiments
 
-`#experiments` lists standalone sketches that are built into the site but absent
-from its public navigation. `#experiments/reveal` compares full atoms with an
-outlined cartoon under one orbit camera. Drag its vertical divider, or focus it
-and use Left/Right and Home/End. Both scenes stay mounted; only the fullscreen
-shader's split changes. This deliberately renders two views, not a cheaper
-single-pass representation.
+`#experiments` lists standalone sketches and is linked from the homepage and
+primary navigation. `#experiments/reveal` compares full atoms with an outlined
+cartoon under one orbit camera. Drag its vertical divider, or focus it and use
+Left/Right and Home/End. Both scenes stay mounted; only the fullscreen shader's
+split changes. This deliberately renders two views, not a cheaper single-pass
+representation.
 
 The reveal's `assets/6cun.bcif` is from <https://models.rcsb.org/6cun.bcif>
 (RCSB PDB, downloaded 2026-11-25). It contains engineered cytochrome c with HEC
@@ -101,6 +101,11 @@ uses one draw call per frame. Smaller matrices bind their real signed weights
 directly. Larger files, packed-FP4 headers and matrices exceeding the GPU
 allocation limit remain shape-only; no full checkpoint download or FP4
 dequantization is implied by a catalog view.
+
+The genomic entries include Evo 1 (8K base) and Nucleotide Transformer v2 (50M,
+multi-species). The RNA entry is RNAErnie (the Taykhoom port). Like the protein
+language models, these entries show matrix shapes only, not inference or
+molecular structures.
 
 Model and ProteinMPNN weight stacks use native use.gpu canvas, orbit controls,
 camera, procedural faces and frame scheduling. The stack keeps only the

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-28",
+  "generated": "2026-11-30",
   "models": [
     {
       "id": "proteinmpnn_v_48_020",
@@ -43602,6 +43602,1921 @@
               "name": "model.visual.proj_out.weight",
               "shape": [4608, 4096],
               "dtype": "BF16"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TogetherComputer/evo-1-8k-base",
+      "source": "https://huggingface.co/TogetherComputer/evo-1-8k-base",
+      "tensors": 438,
+      "bytes": 12913164672,
+      "parameters": 6446645248,
+      "dtypes": ["BF16", "F32"],
+      "stages": [
+        {
+          "label": "embeddings",
+          "matrices": [
+            {
+              "name": "backbone.embedding_layer.weight",
+              "shape": [512, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 0",
+          "matrices": [
+            {
+              "name": "backbone.blocks.0.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.0.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.0.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.0.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.0.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 1",
+          "matrices": [
+            {
+              "name": "backbone.blocks.1.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.1.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.1.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.1.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.1.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 2",
+          "matrices": [
+            {
+              "name": "backbone.blocks.2.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.2.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.2.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.2.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.2.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 3",
+          "matrices": [
+            {
+              "name": "backbone.blocks.3.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.3.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.3.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.3.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.3.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 4",
+          "matrices": [
+            {
+              "name": "backbone.blocks.4.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.4.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.4.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.4.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.4.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 5",
+          "matrices": [
+            {
+              "name": "backbone.blocks.5.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.5.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.5.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.5.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.5.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 6",
+          "matrices": [
+            {
+              "name": "backbone.blocks.6.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.6.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.6.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.6.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.6.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 7",
+          "matrices": [
+            {
+              "name": "backbone.blocks.7.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.7.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.7.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.7.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.7.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 8",
+          "matrices": [
+            {
+              "name": "backbone.blocks.8.inner_mha_cls.Wqkv.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.8.inner_mha_cls.out_proj.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.8.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.8.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.8.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 9",
+          "matrices": [
+            {
+              "name": "backbone.blocks.9.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.9.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.9.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.9.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.9.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 10",
+          "matrices": [
+            {
+              "name": "backbone.blocks.10.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.10.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.10.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.10.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.10.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 11",
+          "matrices": [
+            {
+              "name": "backbone.blocks.11.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.11.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.11.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.11.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.11.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 12",
+          "matrices": [
+            {
+              "name": "backbone.blocks.12.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.12.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.12.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.12.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.12.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 13",
+          "matrices": [
+            {
+              "name": "backbone.blocks.13.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.13.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.13.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.13.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.13.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 14",
+          "matrices": [
+            {
+              "name": "backbone.blocks.14.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.14.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.14.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.14.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.14.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 15",
+          "matrices": [
+            {
+              "name": "backbone.blocks.15.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.15.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.15.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.15.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.15.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 16",
+          "matrices": [
+            {
+              "name": "backbone.blocks.16.inner_mha_cls.Wqkv.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.16.inner_mha_cls.out_proj.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.16.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.16.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.16.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 17",
+          "matrices": [
+            {
+              "name": "backbone.blocks.17.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.17.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.17.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.17.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.17.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 18",
+          "matrices": [
+            {
+              "name": "backbone.blocks.18.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.18.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.18.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.18.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.18.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 19",
+          "matrices": [
+            {
+              "name": "backbone.blocks.19.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.19.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.19.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.19.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.19.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 20",
+          "matrices": [
+            {
+              "name": "backbone.blocks.20.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.20.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.20.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.20.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.20.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 21",
+          "matrices": [
+            {
+              "name": "backbone.blocks.21.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.21.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.21.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.21.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.21.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 22",
+          "matrices": [
+            {
+              "name": "backbone.blocks.22.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.22.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.22.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.22.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.22.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 23",
+          "matrices": [
+            {
+              "name": "backbone.blocks.23.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.23.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.23.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.23.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.23.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 24",
+          "matrices": [
+            {
+              "name": "backbone.blocks.24.inner_mha_cls.Wqkv.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.24.inner_mha_cls.out_proj.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.24.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.24.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.24.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 25",
+          "matrices": [
+            {
+              "name": "backbone.blocks.25.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.25.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.25.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.25.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.25.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 26",
+          "matrices": [
+            {
+              "name": "backbone.blocks.26.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.26.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.26.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.26.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.26.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 27",
+          "matrices": [
+            {
+              "name": "backbone.blocks.27.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.27.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.27.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.27.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.27.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 28",
+          "matrices": [
+            {
+              "name": "backbone.blocks.28.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.28.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.28.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.28.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.28.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 29",
+          "matrices": [
+            {
+              "name": "backbone.blocks.29.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.29.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.29.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.29.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.29.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 30",
+          "matrices": [
+            {
+              "name": "backbone.blocks.30.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.30.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.30.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.30.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.30.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        },
+        {
+          "label": "backbone.blocks 31",
+          "matrices": [
+            {
+              "name": "backbone.blocks.31.mlp.l1.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.31.mlp.l2.weight",
+              "shape": [10928, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.31.mlp.l3.weight",
+              "shape": [4096, 10928],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.31.out_filter_dense.weight",
+              "shape": [4096, 4096],
+              "dtype": "BF16"
+            },
+            {
+              "name": "backbone.blocks.31.projections.weight",
+              "shape": [12288, 4096],
+              "dtype": "BF16"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "InstaDeepAI/nucleotide-transformer-v2-50m-multi-species",
+      "source": "https://huggingface.co/InstaDeepAI/nucleotide-transformer-v2-50m-multi-species",
+      "tensors": 192,
+      "bytes": 223620656,
+      "parameters": 55849152,
+      "dtypes": ["F32"],
+      "stages": [
+        {
+          "label": "embeddings",
+          "matrices": [
+            {
+              "name": "esm.embeddings.position_embeddings.weight",
+              "shape": [2050, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.embeddings.word_embeddings.weight",
+              "shape": [4107, 512],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 0",
+          "matrices": [
+            {
+              "name": "esm.encoder.layer.0.attention.output.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.0.attention.self.key.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.0.attention.self.query.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.0.attention.self.value.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.0.intermediate.dense.weight",
+              "shape": [4096, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.0.output.dense.weight",
+              "shape": [512, 2048],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 1",
+          "matrices": [
+            {
+              "name": "esm.encoder.layer.1.attention.output.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.1.attention.self.key.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.1.attention.self.query.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.1.attention.self.value.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.1.intermediate.dense.weight",
+              "shape": [4096, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.1.output.dense.weight",
+              "shape": [512, 2048],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 2",
+          "matrices": [
+            {
+              "name": "esm.encoder.layer.2.attention.output.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.2.attention.self.key.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.2.attention.self.query.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.2.attention.self.value.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.2.intermediate.dense.weight",
+              "shape": [4096, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.2.output.dense.weight",
+              "shape": [512, 2048],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 3",
+          "matrices": [
+            {
+              "name": "esm.encoder.layer.3.attention.output.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.3.attention.self.key.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.3.attention.self.query.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.3.attention.self.value.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.3.intermediate.dense.weight",
+              "shape": [4096, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.3.output.dense.weight",
+              "shape": [512, 2048],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 4",
+          "matrices": [
+            {
+              "name": "esm.encoder.layer.4.attention.output.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.4.attention.self.key.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.4.attention.self.query.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.4.attention.self.value.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.4.intermediate.dense.weight",
+              "shape": [4096, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.4.output.dense.weight",
+              "shape": [512, 2048],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 5",
+          "matrices": [
+            {
+              "name": "esm.encoder.layer.5.attention.output.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.5.attention.self.key.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.5.attention.self.query.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.5.attention.self.value.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.5.intermediate.dense.weight",
+              "shape": [4096, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.5.output.dense.weight",
+              "shape": [512, 2048],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 6",
+          "matrices": [
+            {
+              "name": "esm.encoder.layer.6.attention.output.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.6.attention.self.key.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.6.attention.self.query.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.6.attention.self.value.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.6.intermediate.dense.weight",
+              "shape": [4096, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.6.output.dense.weight",
+              "shape": [512, 2048],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 7",
+          "matrices": [
+            {
+              "name": "esm.encoder.layer.7.attention.output.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.7.attention.self.key.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.7.attention.self.query.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.7.attention.self.value.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.7.intermediate.dense.weight",
+              "shape": [4096, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.7.output.dense.weight",
+              "shape": [512, 2048],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 8",
+          "matrices": [
+            {
+              "name": "esm.encoder.layer.8.attention.output.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.8.attention.self.key.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.8.attention.self.query.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.8.attention.self.value.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.8.intermediate.dense.weight",
+              "shape": [4096, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.8.output.dense.weight",
+              "shape": [512, 2048],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 9",
+          "matrices": [
+            {
+              "name": "esm.encoder.layer.9.attention.output.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.9.attention.self.key.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.9.attention.self.query.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.9.attention.self.value.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.9.intermediate.dense.weight",
+              "shape": [4096, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.9.output.dense.weight",
+              "shape": [512, 2048],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 10",
+          "matrices": [
+            {
+              "name": "esm.encoder.layer.10.attention.output.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.10.attention.self.key.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.10.attention.self.query.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.10.attention.self.value.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.10.intermediate.dense.weight",
+              "shape": [4096, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.10.output.dense.weight",
+              "shape": [512, 2048],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 11",
+          "matrices": [
+            {
+              "name": "esm.encoder.layer.11.attention.output.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.11.attention.self.key.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.11.attention.self.query.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.11.attention.self.value.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.11.intermediate.dense.weight",
+              "shape": [4096, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "esm.encoder.layer.11.output.dense.weight",
+              "shape": [512, 2048],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "head",
+          "matrices": [
+            {
+              "name": "esm.contact_head.regression.weight",
+              "shape": [1, 192],
+              "dtype": "F32"
+            },
+            {
+              "name": "lm_head.decoder.weight",
+              "shape": [4107, 512],
+              "dtype": "F32"
+            },
+            {
+              "name": "lm_head.dense.weight",
+              "shape": [512, 512],
+              "dtype": "F32"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Taykhoom/RNAErnie",
+      "source": "https://huggingface.co/Taykhoom/RNAErnie",
+      "tensors": 206,
+      "bytes": 346776888,
+      "parameters": 86569728,
+      "dtypes": ["F32"],
+      "stages": [
+        {
+          "label": "embeddings",
+          "matrices": [
+            {
+              "name": "bert.embeddings.position_embeddings.weight",
+              "shape": [513, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.embeddings.token_type_embeddings.weight",
+              "shape": [2, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.embeddings.word_embeddings.weight",
+              "shape": [39, 768],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 0",
+          "matrices": [
+            {
+              "name": "bert.encoder.layer.0.attention.output.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.0.attention.self.key.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.0.attention.self.query.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.0.attention.self.value.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.0.intermediate.dense.weight",
+              "shape": [3072, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.0.output.dense.weight",
+              "shape": [768, 3072],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 1",
+          "matrices": [
+            {
+              "name": "bert.encoder.layer.1.attention.output.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.1.attention.self.key.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.1.attention.self.query.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.1.attention.self.value.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.1.intermediate.dense.weight",
+              "shape": [3072, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.1.output.dense.weight",
+              "shape": [768, 3072],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 2",
+          "matrices": [
+            {
+              "name": "bert.encoder.layer.2.attention.output.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.2.attention.self.key.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.2.attention.self.query.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.2.attention.self.value.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.2.intermediate.dense.weight",
+              "shape": [3072, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.2.output.dense.weight",
+              "shape": [768, 3072],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 3",
+          "matrices": [
+            {
+              "name": "bert.encoder.layer.3.attention.output.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.3.attention.self.key.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.3.attention.self.query.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.3.attention.self.value.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.3.intermediate.dense.weight",
+              "shape": [3072, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.3.output.dense.weight",
+              "shape": [768, 3072],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 4",
+          "matrices": [
+            {
+              "name": "bert.encoder.layer.4.attention.output.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.4.attention.self.key.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.4.attention.self.query.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.4.attention.self.value.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.4.intermediate.dense.weight",
+              "shape": [3072, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.4.output.dense.weight",
+              "shape": [768, 3072],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 5",
+          "matrices": [
+            {
+              "name": "bert.encoder.layer.5.attention.output.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.5.attention.self.key.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.5.attention.self.query.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.5.attention.self.value.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.5.intermediate.dense.weight",
+              "shape": [3072, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.5.output.dense.weight",
+              "shape": [768, 3072],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 6",
+          "matrices": [
+            {
+              "name": "bert.encoder.layer.6.attention.output.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.6.attention.self.key.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.6.attention.self.query.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.6.attention.self.value.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.6.intermediate.dense.weight",
+              "shape": [3072, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.6.output.dense.weight",
+              "shape": [768, 3072],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 7",
+          "matrices": [
+            {
+              "name": "bert.encoder.layer.7.attention.output.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.7.attention.self.key.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.7.attention.self.query.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.7.attention.self.value.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.7.intermediate.dense.weight",
+              "shape": [3072, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.7.output.dense.weight",
+              "shape": [768, 3072],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 8",
+          "matrices": [
+            {
+              "name": "bert.encoder.layer.8.attention.output.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.8.attention.self.key.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.8.attention.self.query.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.8.attention.self.value.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.8.intermediate.dense.weight",
+              "shape": [3072, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.8.output.dense.weight",
+              "shape": [768, 3072],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 9",
+          "matrices": [
+            {
+              "name": "bert.encoder.layer.9.attention.output.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.9.attention.self.key.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.9.attention.self.query.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.9.attention.self.value.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.9.intermediate.dense.weight",
+              "shape": [3072, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.9.output.dense.weight",
+              "shape": [768, 3072],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 10",
+          "matrices": [
+            {
+              "name": "bert.encoder.layer.10.attention.output.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.10.attention.self.key.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.10.attention.self.query.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.10.attention.self.value.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.10.intermediate.dense.weight",
+              "shape": [3072, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.10.output.dense.weight",
+              "shape": [768, 3072],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "encoder.layer 11",
+          "matrices": [
+            {
+              "name": "bert.encoder.layer.11.attention.output.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.11.attention.self.key.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.11.attention.self.query.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.11.attention.self.value.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.11.intermediate.dense.weight",
+              "shape": [3072, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "bert.encoder.layer.11.output.dense.weight",
+              "shape": [768, 3072],
+              "dtype": "F32"
+            }
+          ]
+        },
+        {
+          "label": "head",
+          "matrices": [
+            {
+              "name": "bert.pooler.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "cls.predictions.decoder.weight",
+              "shape": [39, 768],
+              "dtype": "F32"
+            },
+            {
+              "name": "cls.predictions.transform.dense.weight",
+              "shape": [768, 768],
+              "dtype": "F32"
             }
           ]
         }

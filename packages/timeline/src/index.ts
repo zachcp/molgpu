@@ -8,10 +8,10 @@
 import {
   automatic,
   bezier,
-  easingType,
   type Frame,
   type Knots,
   type Spline,
+  spline,
   type Value,
 } from "./internal/upstream-interpolation.ts";
 
@@ -234,13 +234,13 @@ export function createCurve(
       "automatic curves do not accept explicit easing or knots",
     );
   }
+  const angle = type === "angle";
   const keyframes = Object.freeze(
-    (auto ? automatic(input.map(freezeFrame), type) : input).map(freezeFrame),
+    (auto ? automatic(input.map(freezeFrame), angle) : input).map(freezeFrame),
   );
-  const et = easingType(type)!;
   const splines = Object.freeze(
     keyframes.slice(0, -1).map((frame, i) =>
-      et.spline(frame.value, keyframes[i + 1].value, frame.knots)
+      spline(frame.value, keyframes[i + 1].value, frame.knots, angle)
     ),
   );
   const curve: Curve<number | number[]> = Object.freeze({
@@ -327,6 +327,5 @@ export function sample<T extends CurveValue>(curve: Curve<T>, time: number): T {
     : ease === "bezier"
     ? bezier(u, frame.bezier!)
     : u;
-  // The private adapter owns its fresh output; its upstream-shaped target is unused.
-  return splines[i](null, eased) as T;
+  return splines[i](eased) as T;
 }
