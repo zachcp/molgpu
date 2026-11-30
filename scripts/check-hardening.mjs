@@ -1,18 +1,20 @@
 #!/usr/bin/env -S deno run -A
 // Phase 6 hardening checks: automates H1–H6 of docs/HARDENING.md.
 //
-//   deno run -A scripts/check-hardening.mjs [pkg|dir ...] [--update] [--json] [--usage]
+//   deno run -A scripts/check-hardening.mjs [pkg|dir ...] [--update] [--json] [--usage] [--reuse]
 //
 // With no arguments every packages/* workspace is checked. A bare name ("geo")
 // resolves to packages/geo; anything with a slash is taken as a directory, which
 // is how the fixtures under test/hardening are exercised. --update rewrites each
 // package's api.txt snapshot (H5) instead of diffing it. Exit status is 1 when
-// any criterion fails.
+// any criterion fails. Reuse advisories never fail a criterion; --reuse runs
+// only that audit, without publishing or checking H1–H6.
 import { dirname, fromFileUrl, join, relative, resolve } from "@std/path";
 import ts from "typescript";
 import { startRegistry } from "../test/spikes/jsr-consumer/registry.ts";
 import { checkPublishedImports } from "./published-imports.mjs";
 import { violatesViewerRepresentationBoundary } from "./viewer-import-policy.mjs";
+import { inspectReuse } from "./reuse-policy.mjs";
 
 /** True if `path` exists (file or directory), without the TOCTOU race of a
  * separate stat-then-read; callers still just want a boolean here. */
@@ -57,6 +59,20 @@ function walk(dir, filter, out = []) {
     else if (filter.test(entry.name)) out.push(path);
   }
   return out;
+}
+
+export function reuseAdvisories(dirs, includeSite) {
+  const roots = dirs.map((dir) =>
+    exists(join(dir, "src")) ? join(dir, "src") : dir
+  );
+  if (includeSite) roots.push(join(ROOT, "site", "src"));
+  const files = new Set(
+    roots.flatMap((dir) => walk(dir, /\.[cm]?[jt]sx?$/))
+      .filter((file) => !/\.d\.[cm]?ts$/.test(file)),
+  );
+  return [...files].sort().flatMap((file) =>
+    inspectReuse(relative(ROOT, file), readFile(file))
+  );
 }
 
 const DECLARATION_OPTIONS = {
@@ -886,6 +902,17 @@ async function main(argv) {
     : [...Deno.readDirSync(join(ROOT, "packages"))]
       .map((entry) => join(ROOT, "packages", entry.name))
       .filter((d) => exists(join(d, "deno.json")));
+  if (flags.has("--reuse") && !flags.has("--usage")) {
+    for (const dir of dirs) {
+      if (!Deno.statSync(dir).isDirectory) {
+        throw new Error(`Reuse audit scope is not a directory: ${dir}`);
+      }
+    }
+    return reportHardening([], reuseAdvisories(dirs, !args.length), {
+      json: flags.has("--json"),
+      reuseOnly: true,
+    });
+  }
   const usage = exportUsage();
   if (flags.has("--usage")) {
     const names = new Set(
@@ -955,8 +982,24 @@ async function main(argv) {
       usage: usageByPackage.get(manifest.name) ?? [],
     });
   });
-  if (flags.has("--json")) console.log(JSON.stringify(results, null, 2));
-  else {for (const r of results) {
+  return reportHardening(results, reuseAdvisories(dirs, !args.length), {
+    json: flags.has("--json"),
+  });
+}
+
+/** Report advisories separately; only the existing H1–H6 failures set status. */
+export function reportHardening(
+  results,
+  advisories,
+  { json = false, reuseOnly = false } = {},
+) {
+  if (json) {
+    // Preserve the existing H1–H6 JSON array for consumers of normal hardening.
+    console.log(
+      JSON.stringify(reuseOnly ? { results, advisories } : results, null, 2),
+    );
+  } else {
+    for (const r of results) {
       const bad = CRITERIA.filter((c) => r.fails[c]?.length);
       console.log(
         `\n${r.name}  ${
@@ -968,10 +1011,22 @@ async function main(argv) {
       for (const c of bad) {
         for (const msg of r.fails[c]) console.log(`  ${c}  ${msg}`);
       }
-    }}
+    }
+  }
+  // Machine-readable stdout stays parseable; normal JSON mode puts review
+  // prompts on stderr. Advisory-only JSON already includes them in its payload.
+  if (!json || !reuseOnly) {
+    const log = json ? console.error : console.log;
+    log(`\nuse.gpu reuse advisories: ${advisories.length} (non-blocking)`);
+    for (const finding of advisories) {
+      log(
+        `  ${finding.path}:${finding.line}  ${finding.rule}  ${finding.message}`,
+      );
+    }
+  }
   return results.every((r) => CRITERIA.every((c) => !r.fails[c]?.length))
     ? 0
     : 1;
 }
 
-Deno.exit(await main(Deno.args));
+if (import.meta.main) Deno.exit(await main(Deno.args));

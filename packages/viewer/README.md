@@ -536,6 +536,15 @@ updates where supported, otherwise snapshots. `status.lagging` reports when the
 integration budget trails the target; performance depends on the network and
 GPU.
 
+Catch-up registers with the caller's native `LoopContext` scheduler (provided by
+`AutoCanvas`'s `SyncLoop`) and stops requesting frames once the target is
+reached. When the loop context is its default no-op, a cancellable
+animation-frame fallback preserves catch-up. The usual rendering/compute
+contexts are still required; this does not make the coordinate adapter a
+headless GPU API. The integrator retains its raw command encoding because
+checkpoints copy buffers between compute passes, boundaries the pinned native
+`Iterate` does not express.
+
 ## Picking and world-unit sizes
 
 `<Spacefill pickable>` uses upstream `<Pick>` events and the molecular picking

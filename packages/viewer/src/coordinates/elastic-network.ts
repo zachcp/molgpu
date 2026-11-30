@@ -2,7 +2,7 @@
 // provider. The application owns progress (a target `step`); this component
 // owns the integrator state and publishes upstream + node displacement.
 //
-// Raw WebGPU for the integrator: use.gpu 0.20.0 Iterate can repeat an
+// Raw WebGPU for the integrator: use.gpu 0.21.0 Iterate can repeat an
 // ordered compute sequence, but recording here ends the compute pass to copy
 // checkpoint buffers between steps; restoring also copies before the pass.
 // Iterate receives a compute-pass encoder and does not express those command-
@@ -25,7 +25,13 @@ import {
 import type { StorageSource } from "@use-gpu/core";
 import { wgsl } from "@use-gpu/shader/wgsl";
 import { useDeviceContext } from "@use-gpu/workbench";
-import { LoopContext } from "@use-gpu/frame";
+import {
+  LoopContext,
+  useAnimationFrame,
+  useNoAnimationFrame,
+  useNoPerFrame,
+  usePerFrame,
+} from "@use-gpu/frame";
 import { type LangevinParams, langevinParams } from "@molgpu/dynamics";
 import {
   elasticDisplacementWgsl,
@@ -277,6 +283,7 @@ const Integrator: LC<
   const upstream = useCoordinates();
   const device = useDeviceContext();
   const requestRepaint = useContext(LoopContext);
+  const hasLoop = requestRepaint !== LoopContext.initialValue;
   if (!Number.isSafeInteger(maxStepsPerFrame) || maxStepsPerFrame < 1) {
     throw new TypeError("maxStepsPerFrame must be a positive integer");
   }
@@ -329,6 +336,11 @@ const Integrator: LC<
     perturbed: false,
     dirty: false,
   });
+  // Drop clock dependencies when caught up. Otherwise clock propagation can
+  // keep recomposing draw calls, even without another animation request.
+  const frame = hasLoop && run.current.completed < target
+    ? usePerFrame()
+    : (useNoPerFrame(), 0);
 
   const progress = useMemo(() => {
     const r = run.current;
@@ -449,17 +461,32 @@ const Integrator: LC<
       firstStep: ring?.list[0]?.step ?? null,
       lastStep: ring?.list.at(-1)?.step ?? null,
     };
-  }, [gpu, ring, target, seed, paramsKey, params, maxStepsPerFrame, wake]);
+  }, [
+    gpu,
+    ring,
+    target,
+    seed,
+    paramsKey,
+    params,
+    maxStepsPerFrame,
+    frame,
+    wake,
+  ]);
 
   const lagging = progress.completed < progress.goal;
-  // Catch up one batch per animation frame while behind; idle otherwise.
+  // Let the application's SyncLoop schedule this fiber while behind. Frame
+  // identity above invalidates the memo even when the target stays fixed.
+  if (lagging && hasLoop) useAnimationFrame();
+  else useNoAnimationFrame();
+  // LoopContext's default is a no-op. Preserve catch-up in caller-owned
+  // compositions without a scheduler instead of silently stalling after one batch.
   useResource((dispose) => {
-    if (!lagging) return;
+    if (!lagging || hasLoop) return;
     const id = requestAnimationFrame(() => {
       if (alive.current) setWake((w) => w + 1);
     });
     dispose(() => cancelAnimationFrame(id));
-  }, [progress]);
+  }, [progress, hasLoop]);
   useResource(() => {
     if (progress.completed === 0 && progress.epoch === 1) return;
     elasticTesting.repaints++;
@@ -468,6 +495,8 @@ const Integrator: LC<
 
   const report = useRef<ElasticNetworkProps["onStatus"]>(onStatus);
   report.current = onStatus;
+  // A new frame must not republish unchanged status: storing it in caller
+  // state would otherwise keep a paused SyncLoop rendering indefinitely.
   useResource(() => {
     const status: ElasticNetworkStatus = Object.freeze({
       step: progress.completed,
@@ -479,7 +508,16 @@ const Integrator: LC<
       lastStep: progress.lastStep,
     });
     report.current?.(status);
-  }, [progress, target]);
+  }, [
+    progress.completed,
+    progress.epoch,
+    target,
+    lagging,
+    progress.perturbed,
+    progress.evicted,
+    progress.firstStep,
+    progress.lastStep,
+  ]);
 
   if (!upstream) return children;
   return use(CoordinateKernel, {
