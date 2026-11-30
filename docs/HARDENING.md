@@ -169,6 +169,63 @@ discipline R1/R3 was reconciled in `molgpu-sept-ktr.7`: useful shared aliases
 and concrete inline props are accepted, with no public removals. A passing
 hardening script does not prove every review judgement or browser composition.
 
+## Advisory use.gpu reuse audit
+
+`deno task check:hardening` also reports non-blocking reuse review prompts from
+the TypeScript AST. These are separate from H1–H6: an advisory never adds a
+criterion failure or changes a successful exit status. This is not a blanket
+raw-WebGPU ban, a semantic-equivalence check, or permission to replace code.
+
+| Rule                            | Syntactic trigger                                                                                                                                                                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `review-raw-render-pipeline`    | Calls named `createRenderPipeline` or `createRenderPipelineAsync`.                                                                                                                     |
+| `review-manual-webgpu-controls` | A literal `getContext('webgpu')` call and `on`/`addEventListener` calls for all of `pointerdown`, `pointermove`, and `wheel` in the same file. One prompt at the first WebGPU context. |
+| `review-shader-composition`     | A non-interpolated `wgsl` template with two explicit `@link` accessors and an `@export` returning only `data(row(i))`, with matching names and types.                                  |
+| `review-keyed-render-host`      | A JSX expression key other than a string/numeric/template literal on `LiveCanvas`, `AutoCanvas`, or `WebGPU` (including namespace-qualified tags).                                     |
+
+Raw compute pipelines, real shader arithmetic, ordinary keyed molecular marks,
+upstream controls, and strings/comments are negative controls. A 2D context with
+pointer/wheel listeners does not trigger the WebGPU controls rule.
+
+With no positional scopes the audit scans each workspace package's `src` and
+`site/src`; package/site tests and standalone shader files are not included. It
+reads JS/TS source variants (`js`, `jsx`, `ts`, `tsx`, and their `m`/`c`
+variants), excluding TypeScript declaration files. A bare scope such as `viewer`
+resolves to `packages/viewer`. A path containing `/` resolves from the working
+directory. Each selected directory contributes its `src` if present, otherwise
+the directory itself. Explicit scopes do **not** implicitly include `site/src`.
+Overlapping scopes are deduplicated and findings are sorted by path, line and
+rule.
+
+```sh
+# Normal H1–H6 checks plus advisories for viewer/src only:
+deno task check:hardening viewer
+# Advisory-only: no package validation, registry, publish, or API snapshot writes:
+deno task check:hardening --reuse
+deno task check:hardening --reuse viewer site/src --json
+# Focused positive/negative controls, CLI output and exit-status regression tests:
+deno test -A test/hardening/reuse-policy.test.ts
+```
+
+Readable output includes `path:line`, the rule, and a review message under a
+non-blocking advisory heading. Normal `--json` stdout retains its existing array
+of per-package H1–H6 records, with readable advisories on stderr. Advisory-only
+`--reuse --json` returns `{ "results": [], "advisories": [...] }`; each advisory
+contains `path`, one-based `line`, `rule`, and `message`. It exits zero even
+when findings are present. Invalid explicit audit directories and operational
+errors still fail. `--usage` retains its existing output and takes precedence
+over `--reuse`; `--update` has no effect in advisory-only mode.
+
+Limitations are deliberate: method names do not establish GPUDevice receiver
+types, host names are not resolved to imports, and file-level listeners need not
+belong to the same canvas or control owner. Aliases, computed method names,
+cross-file controls, non-JSX render hosts and general WGSL composition can be
+missed. The key check is syntactic, not constant evaluation. No finding proves
+semantic equivalence, compatible bindings/layout, or safe resource retirement.
+Review the installed pinned use.gpu implementation and executable behavior
+before replacing a primitive. There is no suppression/approval registry or
+autofix; legitimate raw rendering remains visible as an advisory, not a failure.
+
 ## Fresh GPU retirement artifacts
 
 `deno test -A packages/viewer/test/run-retirement.mjs` prints an absolute fresh
