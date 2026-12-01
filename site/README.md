@@ -72,6 +72,27 @@ heme and the CA1 carbene intermediate, described in
 [PDB-101's Artificial Metalloenzymes](https://pdb101.rcsb.org/motm/323). Gold
 marks CA1; the experiment compares representations, not a reaction trajectory.
 
+`#experiments/ligand-pose` compares the experimental X4I ligand with its rank-1
+DiffDock pose in one view of the 8EYE receptor. Both distance columns use the
+same experimental chain A and the minimum heavy-atom separation. At a 4.0 Å
+cutoff, a residue can contact both poses, only the experimental pose (lost), or
+only the prediction (gained). Selecting a list row or clicking its atoms in the
+pocket highlights the same residue. Distances are not bond or affinity scores.
+
+The experiment vendors `assets/ligand-pose/8eye.bcif` from
+[RCSB PDB](https://models.rcsb.org/8eye.bcif) (PDB archive data, CC0), and
+`assets/ligand-pose/x4i-diffdock.json` from Morehead et al.,
+[PoseBench benchmark data](https://doi.org/10.5281/zenodo.19138652)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The latter is the
+X4I fragment extracted with RDKit from
+`diffdock_benchmark_method_predictions.tar.gz`, member
+`forks/DiffDock/inference/diffdock_posebusters_benchmark_output_2/8EYE_X4I/rank1.sdf`.
+Its canonical isomeric SMILES matches
+[CCD X4I](https://www.rcsb.org/ligand/X4I). Only the fragment's heavy atoms,
+coordinates and bonds are retained. Coordinates are unchanged: the prediction
+was made against a holo-aligned predicted receptor and is shown here against the
+experimental receptor, not refit to it.
+
 `#experiments/pluck` treats a protein's Cα trace as an illustrative string. Its
 protein picker reuses the gallery's local crambin, P450, inhibitor-complex and
 bacteriorhodopsin structures. Switching proteins resets the wave, residue list

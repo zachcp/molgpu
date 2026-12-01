@@ -2168,3 +2168,107 @@ Deno.test("site landing page and maintained gallery routes", async () => {
     await server.close();
   }
 });
+
+Deno.test("ligand pose inspector compares 8EYE in WebGPU", async () => {
+  const root = fromFileUrl(new URL("../", import.meta.url));
+  const server = await createServer({
+    root,
+    configFile: `${root}vite.config.mjs`,
+    server: { host: "127.0.0.1", port: 5191, strictPort: true },
+  });
+  let browser;
+  try {
+    await server.listen();
+    browser = await chromium.launch({
+      channel: "chrome",
+      args: webgpuBrowserArgs,
+    });
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 820 },
+    });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await page.goto("http://127.0.0.1:5191/#experiments/ligand-pose");
+    const canvas = page.locator(
+      '#ligand-pose-viewport[data-webgpu="ready"] canvas',
+    );
+    await canvas.waitFor();
+    // Independent PDB/SDF minima, rounded to the two decimals shown in the UI.
+    for (
+      const name of [
+        "THR 576, Lost, experimental 2.70 Å, predicted 7.63 Å",
+        "THR 492, Gained, experimental 8.29 Å, predicted 3.54 Å",
+        "GLY 460, Retained, experimental 2.76 Å, predicted 2.81 Å",
+      ]
+    ) {
+      assertEquals(
+        await page.getByRole("button", { name, exact: true }).count(),
+        1,
+      );
+    }
+    const modes = page.getByRole("group", { name: "Ligand pose", exact: true });
+    const originalCanvas = await canvas.elementHandle();
+    const colorCounts = async () => {
+      const bytes = await canvas.screenshot();
+      return await page.evaluate(async (png) => {
+        const bitmap = await createImageBitmap(
+          new Blob([Uint8Array.from(png)]),
+        );
+        const context = new OffscreenCanvas(bitmap.width, bitmap.height)
+          .getContext("2d");
+        context.drawImage(bitmap, 0, 0);
+        const { data } = context.getImageData(
+          0,
+          0,
+          bitmap.width,
+          bitmap.height,
+        );
+        bitmap.close();
+        let teal = 0, orange = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+          if (g > 100 && g > r + 40 && b > r + 35) teal++;
+          if (r > 120 && r > g + 30 && g > b + 30) orange++;
+        }
+        return [teal > 30, orange > 30];
+      }, Array.from(bytes));
+    };
+    for (
+      const [mode, expected] of [
+        ["Overlay", [true, true]],
+        ["Experimental", [true, false]],
+        ["Predicted", [false, true]],
+      ]
+    ) {
+      const button = modes.getByRole("button", { name: mode });
+      await button.click();
+      assertEquals(await button.getAttribute("aria-pressed"), "true");
+      const deadline = performance.now() + 15_000;
+      let colors;
+      do colors = await colorCounts(); while (
+        String(colors) !== String(expected) && performance.now() < deadline
+      );
+      assertEquals(colors, expected, `${mode} canvas ligand colors`);
+    }
+    assert(
+      await canvas.evaluate(
+        (current, original) => current === original,
+        originalCanvas,
+      ),
+    );
+    const lost = page.getByRole("button", { name: /^THR 576, Lost/ });
+    await lost.press("Enter");
+    assertEquals(await lost.getAttribute("aria-pressed"), "true");
+    await page.getByRole("main").getByRole("link", { name: "Experiments" })
+      .click();
+    await page.getByRole("link", { name: "Ligand pose inspector" }).waitFor();
+    assertEquals(await page.locator("#ligand-pose-viewport canvas").count(), 0);
+    assertEquals(errors, [], "no page or uncaptured WebGPU errors");
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});
