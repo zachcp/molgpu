@@ -317,24 +317,27 @@ Deno.test("an MHC's peptide is drawn as a ligand and keeps its conserved hydroge
       // Class I: the peptide's N-terminus in pocket A (Tyr7, Tyr159, Tyr171)
       // and its C-terminus in pocket F (Tyr84, Thr143, Lys146).
       ["2vll", 9, [
-        "Tyr7|Gly1",
-        "Tyr159|Gly1",
-        "Tyr171|Gly1",
-        "Tyr84|Leu9",
-        "Thr143|Leu9",
-        "Lys146|Leu9",
+        ["Tyr7", "OH", "Gly1 N"],
+        ["Tyr159", "OH", "Gly1 O"],
+        ["Tyr171", "OH", "Gly1 N"],
+        ["Tyr84", "OH", "Leu9 O"],
+        ["Thr143", "OG1", "Leu9 O"],
+        ["Lys146", "NZ", "Leu9 OXT", "saltbridge"],
       ]],
       // Class II: the conserved network to the peptide backbone (Zhou et al.,
-      // J Immunol 183:4187, 2009, Fig. 1, from 1DLH), by residue. α51's
-      // main-chain bond is not within these rules' 3.5 Å here.
+      // J Immunol 183:4187, 2009, Fig. 1, drawn using 1DLH). Check the
+      // reported sites that actually have an eligible pair within 3.5 Å.
       ["1dlh", 13, [
-        "Ser53 A|",
-        "Asn62 A|",
-        "Asn69 A|",
-        "Arg76 A|",
-        "Trp61 B|",
-        "His81 B|",
-        "Asn82 B|",
+        ["Ser53 A", "N", "Pro306 O"],
+        ["Ser53 A", "O", "Tyr308 N"],
+        ["Asn62 A", "ND2", "Gln311 O"],
+        ["Asn69 A", "ND2", "Leu314 O"],
+        ["Asn69 A", "OD1", "Leu316 N"],
+        ["Arg76 A", "NH2", "Ala317 O"],
+        ["Trp61 B", "NE1", "Lys315 O"],
+        ["His81 B", "NE2", "Lys307 O"],
+        ["Asn82 B", "OD1", "Val309 N"],
+        ["Asn82 B", "ND2", "Val309 O"],
       ]],
     ] as const
   ) {
@@ -349,15 +352,14 @@ Deno.test("an MHC's peptide is drawn as a ligand and keeps its conserved hydroge
     const names = morph.ligand.names;
     assertEquals(new Set(names.map((n) => n.split(" ")[0])).size, residues);
     assert(!morph.ligand.smiles.includes("."), file);
-    for (const bond of bonds) {
-      const [groove, peptide] = bond.split("|");
+    for (const [groove, atom, peptide, type = "hbond"] of bonds) {
       assert(
         morph.contacts.some((c) =>
-          (c.type === "hbond" || c.type === "saltbridge") &&
-          c.label === groove &&
-          c.ligand.some((i) => names[i].startsWith(`${peptide} `) || !peptide)
+          c.type === type && c.label === groove &&
+          c.protein.some((r) => data.topology.atoms.name[r] === atom) &&
+          c.ligand.some((i) => names[i] === peptide)
         ),
-        `${file} ${bond}`,
+        `${file} ${groove} ${atom} – ${peptide} ${type}`,
       );
     }
     // Residues are seated around it, clear of its atoms and of each other,
