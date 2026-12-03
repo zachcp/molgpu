@@ -885,11 +885,15 @@ export const experiment: Experiment = {
         const sites = c.partner
           ? [`↔ ${c.partner.label}`]
           : c.ligand.map((i) => morph.ligand.names[i]);
+        const ring = (c.type === "pi_stacking" || c.type === "pi_cation") &&
+          morph.ligand.rings.some((r) =>
+            r.length === c.ligand.length && r.every((i) => c.ligand.includes(i))
+          );
         button.innerHTML =
           `<span>${c.label}</span><span><span class="morph-swatch" style="background: rgb(${
             style.color.slice(0, 3).map((v) => Math.round(v * 255))
           })"></span>${style.name} · ${
-            sites.length > 2 ? "ring" : sites.join(",")
+            ring ? "ring" : sites.join(", ")
           }</span><span>${c.distance.toFixed(2)}</span>`;
         button.onclick = () => {
           selected = selected === c.key ? null : c.key;
