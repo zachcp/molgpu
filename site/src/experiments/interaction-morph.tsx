@@ -13,6 +13,7 @@ import {
   render,
   unmount,
   use,
+  useContext,
   useMemo,
   useResource,
   useState,
@@ -24,6 +25,7 @@ import {
   FontLoader,
   OrbitCamera,
   Pass,
+  RenderContext,
 } from "@use-gpu/workbench";
 import { OrbitControls } from "@use-gpu/interact";
 import { Label, Line, Plot, Point, Polygon, ScissorPlane } from "@use-gpu/plot";
@@ -665,9 +667,15 @@ const Stage: LC<{ initial: ViewState; bus: EventTarget; host: HTMLElement }> = (
   useResource(() => {
     host.dataset.time = state.time.toFixed(3);
   }, [state.time]);
+  const { width, height, pixelRatio } = useContext(RenderContext);
   const { morph, time, selected, view } = state;
   // Radius and target from the timeline: the whole protein, then the pocket.
-  const [radius, tx, ty, tz, cut] = sample(morph.camera, time) as number[];
+  const [baseRadius, tx, ty, tz, cut] = sample(morph.camera, time) as number[];
+  // The diagram radius assumes a 1.3:1 viewport. Reserve the same horizontal
+  // space on portrait canvases, easing the extra distance in with the diagram.
+  const radius = baseRadius *
+    (1 + Math.max(0, 1.3 * height / Math.max(1, width) - 1) *
+        fade(time, BEAT.flat, BEAT.diagram));
   const target = [tx, ty, tz];
   return use(OrbitControls, {
     // Reseed all orbit controls, including pitch and zoom, at the same beat.
@@ -696,7 +704,7 @@ const Stage: LC<{ initial: ViewState; bus: EventTarget; host: HTMLElement }> = (
             selected={selected}
             cut={cut}
             // OrbitCamera's vertical field of view is π/3.
-            pxPerA={host.clientHeight / 2 /
+            pxPerA={height / pixelRatio / 2 /
               (radius * zoom * Math.tan(Math.PI / 6))}
           />
         </Pass>
