@@ -796,7 +796,7 @@ export const experiment: Experiment = {
       Object.keys(COMPLEXES).map((id) =>
         `<a href="https://www.rcsb.org/structure/${id.toUpperCase()}">${id.toUpperCase()}</a>`
       ).join(" · ")
-    } · bond orders from each entry's own chem_comp_bond · 2D depiction by <a href="https://www.rdkit.org/">RDKit.js</a> ${RDKIT_VERSION} (CoordGen) · contact rules and pose after <a href="https://github.com/jakob-steuer/bindview">BindView</a> (MIT, DOI 10.5281/zenodo.24568132). A contact here is a distance criterion, not a measure of affinity; no hydrogens, angles or water bridges.</p>
+    } · ligand chemistry from each entry · 2D depiction by <a href="https://www.rdkit.org/">RDKit.js</a> ${RDKIT_VERSION} (CoordGen) · contact rules and pose after <a href="https://github.com/jakob-steuer/bindview">BindView</a> (MIT, DOI 10.5281/zenodo.24568132). Contacts are geometric heuristics, not affinity scores. Hydrogen bonds use heavy-atom distances without a hydrogen angle; metal contacts and water bridges are not modeled.</p>
     </section>`;
     const viewport = host.querySelector<HTMLElement>(
       "#interaction-morph-viewport",

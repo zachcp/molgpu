@@ -99,17 +99,18 @@ the ligand and its contact residues, then scrubs the same points flat into a
 BindView-style 2D interaction diagram (`?pdb=1eve&t=8` picks the complex and the
 time). All of it runs in the browser from the loaded structure:
 
-- Bond orders come from the entry's own `chem_comp_bond` (`topology.links`); no
-  SMILES or other fetch. [RDKit.js](https://www.rdkit.org/) sanitizes the ligand
-  and draws it with CoordGen. It is loaded from its pinned jsDelivr build and
-  both files are checked against their SHA-384, so the page and its tests need
-  network.
-- Contacts port the distance rules of
-  [BindView](https://github.com/jakob-steuer/bindview)'s `ligand_contacts` (MIT;
-  thresholds are PLIP's published defaults). No hydrogens, angles or water
-  bridges.
+- Bond orders come from the entry's own covalent annotations (`topology.links`);
+  no SMILES or external chemistry fetch. [RDKit.js](https://www.rdkit.org/)
+  sanitizes the ligand and draws it with CoordGen. It is loaded from its pinned
+  jsDelivr build and both files are checked against their SHA-384, so the page
+  and its tests need network.
+- Contacts adapt the distance rules of
+  [BindView](https://github.com/jakob-steuer/bindview)'s `ligand_contacts` (MIT)
+  for standard amino-acid partners. Stacking and halogen contacts include angle
+  checks; hydrogen bonds use heavy-atom distances and donor/acceptor typing,
+  without placing hydrogens. Metal contacts and water bridges are not modeled.
 - The view ports BindView's `pose_of`; residues are discs seated by a small
-  deterministic placer that keeps each on the side it occupies in 3D.
+  deterministic placer that favors the side each occupies in 3D.
 - `@use-gpu/plot` draws sticks, contacts, discs and labels from one
   `@molgpu/timeline` curve; Molgpu's `Cartoon` gives context and fades out. Plot
   0.21.0 parses `dash` but does not draw it, so dashes are cut on the CPU.
@@ -135,15 +136,15 @@ test oracle.
 
 2VLL (HLA-A2 with the influenza M1 peptide GILGFVFTL) and 1DLH (HLA-DR1 with the
 HA 306–318 peptide) treat the presented peptide as a ligand: its own chain, with
-each residue's `chem_comp_bond` rows joined by the peptide bonds between
-residues whose C and N are bonded in the structure. RDKit.js draws it, and the
-groove's residues are seated around it like any ligand's. Their conserved
-hydrogen bonds to the peptide (the class I end pockets; the class II backbone
-network of Zhou et al., J Immunol 183:4187, 2009) are test oracles. Around a
-peptide and on an antibody interface, a residue's fill is its chemistry and its
-outline, sticks and cartoon are coloured by the chain group it comes from, named
-in a legend. (Canvas labels name chains by id: Greek letters do not draw with
-the bundled text renderer.)
+each residue's `chem_comp_bond` rows joined by backbone C–N links between
+consecutive positions in the same chain when less than 2 Å apart and not already
+declared. RDKit.js draws it, and the groove's residues are seated around it like
+any ligand's. Their conserved hydrogen bonds to the peptide (the class I end
+pockets; the class II backbone network of Zhou et al., J Immunol 183:4187, 2009)
+are test oracles. Around a peptide and on an antibody interface, a residue's
+fill is its chemistry and its outline, sticks and cartoon are coloured by the
+chain group it comes from, named in a legend. (Canvas labels name chains by id:
+Greek letters do not draw with the bundled text renderer.)
 
 `#experiments/pluck` treats a protein's Cα trace as an illustrative string. Its
 protein picker reuses the gallery's local crambin, P450, inhibitor-complex and
