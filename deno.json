@@ -14,7 +14,9 @@
   "fmt": {
     "exclude": [
       ".claude",
-      "packages/dynamics/scripts/upstream"
+      ".amp",
+      "packages/dynamics/scripts/upstream",
+      "site/test/fixtures/interaction-morph/kit_imatinib.detailed.graph.json"
     ]
   },
   "lint": {
