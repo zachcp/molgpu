@@ -245,90 +245,79 @@ Deno.test("antibody contacts find D1.3's published hydrogen bonds and settle int
   );
 });
 
-Deno.test("a peptide in an MHC groove keeps its conserved hydrogen bonds and runs down the middle", async () => {
+Deno.test("an MHC's peptide is drawn as a ligand and keeps its conserved hydrogen bonds", async () => {
+  const RDKit = await loadRDKit();
   for (
-    const [file, site, bonds] of [
-      [
-        "2vll",
-        {
-          layout: "groove",
-          first: [{ name: "HLA-A2", chains: ["A"] }, {
-            name: "β2m",
-            chains: ["B"],
-            tag: "β2m",
-          }],
-          second: { name: "GILGFVFTL", chains: ["C"] },
-        },
-        // Class I: the peptide's N-terminus in pocket A (Tyr7, Tyr159,
-        // Tyr171) and its C-terminus in pocket F (Tyr84, Thr143, Lys146).
-        [
-          "Tyr7|Gly1",
-          "Tyr159|Gly1",
-          "Tyr171|Gly1",
-          "Tyr84|Leu9",
-          "Thr143|Leu9",
-          "Lys146|Leu9",
-        ],
-      ],
-      [
-        "1dlh",
-        {
-          layout: "groove",
-          first: [
-            { name: "DR α", chains: ["A"], tag: "α" },
-            { name: "DR β", chains: ["B"], tag: "β" },
-          ],
-          second: { name: "HA 306–318", chains: ["C"] },
-        },
-        // Class II: the conserved network to the peptide backbone (Zhou et
-        // al., J Immunol 183:4187, 2009, Fig. 1, from 1DLH), by residue.
-        // α51's main-chain bond is not within these rules' 3.5 Å here.
-        [
-          "Ser53 α",
-          "Asn62 α",
-          "Asn69 α",
-          "Arg76 α",
-          "Trp61 β",
-          "His81 β",
-          "Asn82 β",
-        ],
-      ],
+    const [file, residues, bonds] of [
+      // Class I: the peptide's N-terminus in pocket A (Tyr7, Tyr159, Tyr171)
+      // and its C-terminus in pocket F (Tyr84, Thr143, Lys146).
+      ["2vll", 9, [
+        "Tyr7|Gly1",
+        "Tyr159|Gly1",
+        "Tyr171|Gly1",
+        "Tyr84|Leu9",
+        "Thr143|Leu9",
+        "Lys146|Leu9",
+      ]],
+      // Class II: the conserved network to the peptide backbone (Zhou et al.,
+      // J Immunol 183:4187, 2009, Fig. 1, from 1DLH), by residue. α51's
+      // main-chain bond is not within these rules' 3.5 Å here.
+      ["1dlh", 13, [
+        "Ser53 A|",
+        "Asn62 A|",
+        "Asn69 A|",
+        "Arg76 A|",
+        "Trp61 B|",
+        "His81 B|",
+        "Asn82 B|",
+      ]],
     ] as const
   ) {
     const data = await structureFromBcif(
       await read(`../assets/interaction-morph/${file}.bcif`),
     );
-    const morph = buildInterfaceMorph(data, site, file);
-    const hbonds = morph.contacts.filter((c) => c.type === "hbond");
+    const morph = buildMorph(RDKit, data, { chain: "C" }, file, [
+      { name: "A", chains: ["A"] },
+      { name: "B", chains: ["B"] },
+    ]);
+    // One molecule: the residues' own bonds joined by their peptide bonds.
+    const names = morph.ligand.names;
+    assertEquals(new Set(names.map((n) => n.split(" ")[0])).size, residues);
+    assert(!morph.ligand.smiles.includes("."), file);
     for (const bond of bonds) {
       const [groove, peptide] = bond.split("|");
       assert(
-        hbonds.some((c) =>
-          c.label === groove && (!peptide || c.partner!.label === peptide)
+        morph.contacts.some((c) =>
+          (c.type === "hbond" || c.type === "saltbridge") &&
+          c.label === groove &&
+          c.ligand.some((i) => names[i].startsWith(`${peptide} `) || !peptide)
         ),
         `${file} ${bond}`,
       );
     }
-    // Every peptide residue sits on y = 0 in sequence order, and every
-    // groove residue off that row, coloured by the chain it comes from.
-    const peptide = morph.residues.filter((r) => r.side === 2);
-    const chain = data.topology.chains.authId;
-    const inChain = [...data.topology.residues.comp.keys()].filter((r) =>
-      chain[data.topology.residues.chain[r]] === "C" &&
-      data.topology.residues.comp[r] !== "HOH"
-    );
-    assertEquals(peptide.length, inChain.length, file);
-    peptide.forEach((r, i) => {
-      assertEquals(r.disc.y, 0);
-      if (i) assert(r.disc.x > peptide[i - 1].disc.x, r.key);
-    });
+    // Residues are seated around it, clear of its atoms and of each other,
+    // each outlined by the chain it comes from.
+    assertEquals(morph.unplaced, []);
+    const p2 = positionsAt(morph, BEAT.diagram);
     for (const r of morph.residues) {
-      if (r.side !== 2) assert(Math.abs(r.disc.y) > 1, r.key);
+      assertEquals(
+        morph.sides![r.side!].chains[0],
+        data.topology.chains.authId[
+          data.topology.residues.chain[r.contacts[0].residue]
+        ],
+      );
+      for (let i = 0; i < names.length; i++) {
+        assert(
+          Math.hypot(p2[3 * i] - r.disc.x, p2[3 * i + 1] - r.disc.y) >
+            r.disc.radius,
+          `${file} ${r.key} on atom ${i}`,
+        );
+      }
       for (const s of morph.residues) {
         if (s === r) continue;
         assert(
           Math.hypot(r.disc.x - s.disc.x, r.disc.y - s.disc.y) >=
-            r.disc.radius + s.disc.radius - 1e-9,
+            r.disc.radius + s.disc.radius,
           `${file} ${r.key}/${s.key}`,
         );
       }

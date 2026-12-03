@@ -1,13 +1,12 @@
 /**
- * A protein–protein interface as the same morph a ligand gets. Two layouts:
- * "strips", after DIMPLOT, for an antibody and its antigen (the first side's
- * contact residues above, the second's below, each in its across-the-interface
- * order from 3D); and "groove", for a peptide in an MHC groove (the peptide's
- * residues in sequence down the middle, the groove's above and below, on the
- * side they sit in 3D). No ligand and no RDKit.js.
+ * A protein–protein interface, such as an antibody and its antigen, as the
+ * same morph a ligand gets, laid out after DIMPLOT: the first side's contact
+ * residues on a strip above, the second's on a strip below, each in its
+ * across-the-interface order from 3D. No ligand and no RDKit.js. (A peptide,
+ * as an MHC presents, is drawn as a ligand instead: see `buildMorph`.)
  */
 import { activeAtoms, type StructureData, withPositions } from "@molgpu/table";
-import { type Contact, interfaceContacts, residueId } from "./contacts.ts";
+import { type Contact, interfaceContacts } from "./contacts.ts";
 import { discRadius, type Placed, type Pose, toPose } from "./layout.ts";
 import type { Ligand } from "./ligand.ts";
 import { CLASS, type Morph, type MorphResidue, storyCurves } from "./morph.ts";
@@ -23,11 +22,10 @@ export interface InterfaceSide {
 }
 
 export interface InterfaceSite {
-  /** The side contacts are listed from: an antibody's chains, or an MHC's. */
+  /** The side contacts are listed from, such as an antibody's chains. */
   readonly first: readonly InterfaceSide[];
-  /** The other side: an antigen, or the presented peptide. */
+  /** The other side, such as the antigen. */
   readonly second: InterfaceSide;
-  readonly layout: "strips" | "groove";
 }
 
 type V3 = [number, number, number];
@@ -109,62 +107,18 @@ function interfacePose(at: (row: number) => V3, a: number[], b: number[]) {
 }
 
 /**
- * The groove frame: across along the peptide from its first Cα to its last,
- * towards the reader from the groove's contact atoms to the peptide's, so the
- * view looks down into the groove with the peptide in front.
- */
-function groovePose(
-  at: (row: number) => V3,
-  groove: number[],
-  peptide: number[],
-  ends: [number, number],
-): Pose {
-  const mean = (rows: number[]) =>
-    rows.reduce<V3>((m, row) => {
-      const p = at(row);
-      return [
-        m[0] + p[0] / rows.length,
-        m[1] + p[1] / rows.length,
-        m[2] + p[2] / rows.length,
-      ];
-    }, [0, 0, 0]);
-  const across = unit(sub(at(ends[1]), at(ends[0])));
-  const centre = mean(peptide);
-  const out = sub(centre, mean(groove));
-  const h = dot(out, across);
-  const z = unit([
-    out[0] - h * across[0],
-    out[1] - h * across[1],
-    out[2] - h * across[2],
-  ]);
-  return {
-    axes: [across, cross(z, across), z],
-    centre,
-    scale: 1,
-    fit: 0,
-    middle: [0, 0],
-  };
-}
-
-/**
- * One strip of discs along x, near each one's `seed` (its 3D position across)
- * and in seed order, or in the given order when `ordered` (a sequence). The
- * strip starts at y = `base` and grows away from y = 0 (`dir` +1 up, -1 down),
- * in two staggered rows when it has more than six discs; `dir` 0 is a single
- * row centred on `base`.
+ * One side's discs in two staggered rows along x, in the order of `seed`
+ * (their 3D position across the interface), facing the other side across the
+ * aisle at y = 0. `sign` is +1 above, -1 below.
  */
 export function stripLayout(
   items: readonly { key: string; label: string; seed: number }[],
-  base: number,
-  dir: 1 | -1 | 0,
-  ordered = false,
+  sign: 1 | -1,
 ): Placed[] {
-  const sorted = ordered
-    ? [...items]
-    : [...items].sort((a, b) => a.seed - b.seed);
+  const sorted = [...items].sort((a, b) => a.seed - b.seed);
   const radius = sorted.map((i) => discRadius(i.label));
   const big = Math.max(0, ...radius);
-  const rows = dir !== 0 && sorted.length > 6 ? 2 : 1;
+  const rows = sorted.length > 6 ? 2 : 1;
   const x: number[] = [];
   sorted.forEach((item, i) => {
     let at = item.seed;
@@ -186,7 +140,7 @@ export function stripLayout(
   return sorted.map((item, i) => ({
     key: item.key,
     x: x[i] + shift,
-    y: dir === 0 ? base : base + dir * (big + (i % rows) * (2 * big + GAP)),
+    y: sign * (AISLE + big + (i % rows) * (2 * big + GAP)),
     radius: radius[i],
     unplaced: false,
   }));
@@ -213,20 +167,11 @@ export function buildInterfaceMorph(
   const at = (row: number): V3 => [P[3 * row], P[3 * row + 1], P[3 * row + 2]];
   const { atoms, residues: table, chains } = source.topology;
   const chainOf = (r: number) => chains.authId[table.chain[r]];
-  const firstRows = found.flatMap((c) => c.protein);
-  const secondRows = found.flatMap((c) => c.partner!.rows);
-  let pose: Pose;
-  if (site.layout === "groove") {
-    // The peptide's first and last Cα, in residue (sequence) order.
-    const alphas = [...activeAtoms(source)].filter((row) =>
-      atoms.name[row] === "CA" &&
-      site.second.chains.includes(chainOf(atoms.residue[row]))
-    );
-    pose = groovePose(at, firstRows, secondRows, [
-      alphas[0],
-      alphas[alphas.length - 1],
-    ]);
-  } else pose = interfacePose(at, firstRows, secondRows);
+  const pose = interfacePose(
+    at,
+    found.flatMap((c) => c.protein),
+    found.flatMap((c) => c.partner!.rows),
+  );
   const rotated = new Float32Array(P.length);
   for (let i = 0; i < P.length; i += 3) {
     rotated.set(toPose(pose, P[i], P[i + 1], P[i + 2]), i);
@@ -267,46 +212,16 @@ export function buildInterfaceMorph(
   };
   const paratope = side((c) => ({ ...c, rows: c.protein }));
   const epitope = side((c) => c.partner!);
-  const seeds = (byKey: ReturnType<typeof side>, axis = 0) =>
+  const seeds = (byKey: ReturnType<typeof side>) =>
     [...byKey].map(([key, e]) => ({
       key,
-      residue: e.residue,
       label: e.label,
-      seed: e.rows.reduce((s, row) => s + rotated[3 * row + axis], 0) /
-        e.rows.length,
+      seed: e.rows.reduce((s, row) => s + rotated[3 * row], 0) / e.rows.length,
     }));
-  let discs: Placed[];
-  if (site.layout === "groove") {
-    // Every peptide residue, also those that touch nothing (such as one
-    // pointing out of the groove), so the middle row reads as the peptide.
-    for (const [r, rows] of heavy) {
-      if (
-        !site.second.chains.includes(chainOf(r)) ||
-        !rows.some((row) => atoms.name[row] === "CA") // not a water
-      ) continue;
-      const { key, label } = residueId(source, r, tags);
-      if (!epitope.has(key)) epitope.set(key, { residue: r, label, rows });
-    }
-    // The peptide in sequence down the middle; the groove's residues above or
-    // below it, on the side of the peptide they sit in 3D.
-    const peptide = seeds(epitope).sort((a, b) => a.residue - b.residue);
-    const row = stripLayout(peptide, 0, 0, true);
-    const off = Math.max(0, ...row.map((d) => d.radius)) + AISLE;
-    const groove = seeds(paratope).map((g, i) => ({
-      ...g,
-      up: seeds(paratope, 1)[i].seed >= 0,
-    }));
-    discs = [
-      ...row,
-      ...stripLayout(groove.filter((g) => g.up), off, 1),
-      ...stripLayout(groove.filter((g) => !g.up), -off, -1),
-    ];
-  } else {
-    discs = [
-      ...stripLayout(seeds(paratope), AISLE, 1),
-      ...stripLayout(seeds(epitope), -AISLE, -1),
-    ];
-  }
+  const discs = [
+    ...stripLayout(seeds(paratope), 1),
+    ...stripLayout(seeds(epitope), -1),
+  ];
 
   const pointRow: number[] = [];
   const element: string[] = [];

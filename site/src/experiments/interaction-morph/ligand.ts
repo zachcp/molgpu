@@ -13,12 +13,19 @@ import {
 } from "@molgpu/table";
 import type { RDKitModule } from "./rdkit.ts";
 
-/** A ligand residue by its author ids, as a PDB entry names it. */
+/**
+ * A ligand residue by its author ids, as a PDB entry names it; or, without
+ * `comp` and `seq`, a whole peptide chain (such as one an MHC presents).
+ */
 export interface LigandSite {
-  readonly comp: string;
+  readonly comp?: string;
   readonly chain: string;
-  readonly seq: string;
+  readonly seq?: string;
 }
+
+/** `STI`, or `chain C` for a peptide. */
+export const siteName = (site: LigandSite) =>
+  site.comp ?? `chain ${site.chain}`;
 
 export interface Ligand {
   readonly residue: number;
@@ -43,20 +50,32 @@ export interface Ligand {
 const pad = (value: string | number, width: number) =>
   String(value).padStart(width);
 
-/** The heavy atoms of `site` (first model, primary altloc) in row order. */
+/**
+ * The heavy atoms of `site` (first model, primary altloc) in row order; for a
+ * peptide chain, those of its amino-acid residues (the ones with a Cα).
+ */
 export function ligandRows(data: StructureData, site: LigandSite): number[] {
   const { atoms, residues, chains } = data.topology;
+  const peptide = new Set<number>();
+  if (site.comp === undefined) {
+    for (const atom of activeAtoms(data)) {
+      if (atoms.name[atom] === "CA") peptide.add(atoms.residue[atom]);
+    }
+  }
   const rows: number[] = [];
   for (const atom of activeAtoms(data)) {
     const residue = atoms.residue[atom];
     if (
-      atoms.element[atom] > 1 && residues.comp[residue] === site.comp &&
-      residues.authSeq[residue] === site.seq &&
-      chains.authId[residues.chain[residue]] === site.chain
+      atoms.element[atom] > 1 &&
+      chains.authId[residues.chain[residue]] === site.chain &&
+      (site.comp === undefined
+        ? peptide.has(residue)
+        : residues.comp[residue] === site.comp &&
+          residues.authSeq[residue] === site.seq)
     ) rows.push(atom);
   }
   if (!rows.length) {
-    throw new Error(`No ${site.comp} ${site.chain}/${site.seq} in structure`);
+    throw new Error(`No ${siteName(site)} ${site.seq ?? ""} in structure`);
   }
   return rows;
 }
@@ -72,6 +91,26 @@ export function ligandMolblock(data: StructureData, rows: number[]): string {
       bonds.push([a, b, links.order[k]]);
     }
   }
+  // A peptide's chem_comp_bond rows are per residue: the peptide bonds that
+  // join them are the polymer's, made here where C(i) and N(i+1) are bonded
+  // in the structure.
+  const P = data.positions;
+  const byName = new Map(rows.map((row) => [
+    `${atoms.residue[row]}:${atoms.name[row]}`,
+    row,
+  ]));
+  for (const row of rows) {
+    if (atoms.name[row] !== "C") continue;
+    const next = byName.get(`${atoms.residue[row] + 1}:N`);
+    if (
+      next !== undefined &&
+      Math.hypot(
+          P[3 * row] - P[3 * next],
+          P[3 * row + 1] - P[3 * next + 1],
+          P[3 * row + 2] - P[3 * next + 2],
+        ) < 2
+    ) bonds.push([index.get(row)!, index.get(next)!, 1]);
+  }
   if (!bonds.length) {
     throw new Error(
       "The structure declares no bond orders for this ligand (no chem_comp_bond)",
@@ -80,7 +119,6 @@ export function ligandMolblock(data: StructureData, rows: number[]): string {
   const charge = attributeColumn(data, "formalCharge")?.values;
   const charged = rows.map((row, i) => [i, charge?.[row] ?? 0])
     .filter(([, c]) => c !== 0);
-  const P = data.positions;
   return [
     "ligand",
     "  molgpu",
@@ -126,7 +164,7 @@ export function buildLigand(
   const mol = RDKit.get_mol(ligandMolblock(data, rows));
   if (!mol || !mol.is_valid()) {
     mol?.delete();
-    throw new Error(`RDKit.js could not sanitize ${site.comp}`);
+    throw new Error(`RDKit.js could not sanitize ${siteName(site)}`);
   }
   try {
     const smiles = mol.get_smiles();
@@ -148,7 +186,16 @@ export function buildLigand(
     return {
       residue: atoms.residue[rows[0]],
       rows: Uint32Array.from(rows),
-      names: rows.map((row) => atoms.name[row]),
+      // A peptide's atoms are named with their residue: `Gly1 N`.
+      names: rows.map((row) => {
+        const r = atoms.residue[row];
+        const comp = data.topology.residues.comp[r];
+        return site.comp === undefined
+          ? `${comp[0]}${comp.slice(1).toLowerCase()}${
+            data.topology.residues.authSeq[r]
+          } ${atoms.name[row]}`
+          : atoms.name[row];
+      }),
       symbols: json.atoms.map(({ z = 6 }) => elementSymbolForAtomicNumber(z)),
       xyz,
       bonds,

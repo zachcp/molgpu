@@ -118,9 +118,15 @@ export function buildMorph(
   source: StructureData,
   site: LigandSite,
   name: string,
+  /** Chain groups to colour residues by, such as an MHC's α and β chains. */
+  sides?: readonly InterfaceSide[],
 ): Morph {
   const ligand = buildLigand(RDKit, source, site);
-  const contacts = ligandContacts(source, ligand);
+  const tags: Record<string, string> = {};
+  for (const side of sides ?? []) {
+    for (const id of side.chains) if (side.tag) tags[id] = side.tag;
+  }
+  const contacts = ligandContacts(source, ligand, tags);
   const pose = fitPose(ligand.xyz, ligand.depiction);
   const P = source.positions;
   const rotated = new Float32Array(P.length);
@@ -195,6 +201,11 @@ export function buildMorph(
       points,
       disc,
       contacts: entry.contacts,
+      side: sides?.findIndex((s) =>
+        s.chains.includes(
+          source.topology.chains.authId[table.chain[r]],
+        )
+      ),
     };
   });
   const pointOf = new Map(pointRow.map((row, i) => [row, i]));
@@ -237,6 +248,7 @@ export function buildMorph(
     curve,
     camera,
     unplaced: placed.filter((p) => p.unplaced).map((p) => p.key),
+    sides,
   };
 }
 

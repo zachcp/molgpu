@@ -294,8 +294,16 @@ export function typeLigand(lig: Ligand) {
 const label = (comp: string, seq: string, icode: string) =>
   `${comp[0]}${comp.slice(1).toLowerCase()}${seq}${icode}`;
 
-/** Every contact of `lig` with the amino-acid residues of `data` within 8 Å. */
-export function ligandContacts(data: StructureData, lig: Ligand): Contact[] {
+/**
+ * Every contact of `lig` with the amino-acid residues of `data` within 8 Å,
+ * other than its own (a peptide's). `tags` names a chain in labels, such as
+ * `{ A: "α" }`; untagged pockets that span chains name the chain.
+ */
+export function ligandContacts(
+  data: StructureData,
+  lig: Ligand,
+  tags: Readonly<Record<string, string>> = {},
+): Contact[] {
   const { atoms, residues, chains } = data.topology;
   const P = data.positions;
   const at = (row: number): V3 => [P[3 * row], P[3 * row + 1], P[3 * row + 2]];
@@ -313,6 +321,7 @@ export function ligandContacts(data: StructureData, lig: Ligand): Contact[] {
   const centre = mean(xyz);
   const extent = Math.max(...xyz.map((p) => norm(sub(p, centre))));
 
+  const own = new Set([...lig.rows].map((row) => atoms.residue[row]));
   // Partners, and the polar atoms that make a carbon not greasy.
   const byResidue = new Map<number, number[]>();
   const polar: V3[] = [];
@@ -322,7 +331,7 @@ export function ligandContacts(data: StructureData, lig: Ligand): Contact[] {
     if (norm(sub(p, centre)) > extent + REACH + 4) continue;
     if (atoms.element[row] === 7 || atoms.element[row] === 8) polar.push(p);
     const r = atoms.residue[row];
-    if (r === lig.residue || !AMINO.has(residues.comp[r])) continue;
+    if (own.has(r) || !AMINO.has(residues.comp[r])) continue;
     const list = byResidue.get(r);
     if (list) list.push(row);
     else byResidue.set(r, [row]);
@@ -482,9 +491,11 @@ export function ligandContacts(data: StructureData, lig: Ligand): Contact[] {
   }
   // When the pocket spans chains (as in a dimer interface), name the chain.
   const chainOf = (c: Contact) => chains.authId[residues.chain[c.residue]];
-  const named = new Set(out.map(chainOf)).size > 1
-    ? out.map((c) => ({ ...c, label: `${c.label} ${chainOf(c)}` }))
-    : out;
+  const spans = new Set(out.map(chainOf)).size > 1;
+  const named = out.map((c) => {
+    const tag = tags[chainOf(c)] ?? (spans ? chainOf(c) : "");
+    return tag ? { ...c, label: `${c.label} ${tag}` } : c;
+  });
   return named.sort((a, b) =>
     ORDER[a.type] - ORDER[b.type] || a.residue - b.residue ||
     a.ligand[0] - b.ligand[0]
@@ -492,7 +503,7 @@ export function ligandContacts(data: StructureData, lig: Ligand): Contact[] {
 }
 
 /** A residue's key (`A:THR670`) and label (`Thr670`, plus its chain's tag). */
-export function residueId(
+function residueId(
   data: StructureData,
   r: number,
   tags: Readonly<Record<string, string>> = {},

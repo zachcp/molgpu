@@ -2376,7 +2376,7 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
       document.querySelector(".morph")?.parentElement?.dataset.complex ===
         "2vll"
     );
-    assertEquals(await contacts.count(), 34);
+    assertEquals(await contacts.count(), 32);
     assertEquals(
       await page.getByRole("button", {
         name: "Tyr7, Hydrogen bond, 2.90 Å",

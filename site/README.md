@@ -134,13 +134,16 @@ names. The hydrogen bonds in Amit et al., Science 233:747 (1986), Table 3, are a
 test oracle.
 
 2VLL (HLA-A2 with the influenza M1 peptide GILGFVFTL) and 1DLH (HLA-DR1 with the
-HA 306–318 peptide) use the "groove" layout: the view looks down into the
-groove, and the diagram runs the whole peptide N to C down the middle with the
-groove's residues above or below it, on the side they sit in 3D. Their conserved
+HA 306–318 peptide) treat the presented peptide as a ligand: its own chain, with
+each residue's `chem_comp_bond` rows joined by the peptide bonds between
+residues whose C and N are bonded in the structure. RDKit.js draws it, and the
+groove's residues are seated around it like any ligand's. Their conserved
 hydrogen bonds to the peptide (the class I end pockets; the class II backbone
-network of Zhou et al., J Immunol 183:4187, 2009) are test oracles. On every
-interface, a residue's fill is its chemistry and its outline, sticks and cartoon
-are coloured by the chain group it comes from, named in a legend.
+network of Zhou et al., J Immunol 183:4187, 2009) are test oracles. Around a
+peptide and on an antibody interface, a residue's fill is its chemistry and its
+outline, sticks and cartoon are coloured by the chain group it comes from, named
+in a legend. (Canvas labels name chains by id: Greek letters do not draw with
+the bundled text renderer.)
 
 `#experiments/pluck` treats a protein's Cα trace as an illustrative string. Its
 protein picker reuses the gallery's local crambin, P450, inhibitor-complex and

@@ -44,9 +44,10 @@ import { loadStructure } from "../demos/data.ts";
 import { SharedWebGPU } from "../demos/viewer.tsx";
 import type { Experiment } from "../pages/experiments.tsx";
 import { loadRDKit, RDKIT_VERSION } from "./interaction-morph/rdkit.ts";
-import type { LigandSite } from "./interaction-morph/ligand.ts";
+import { type LigandSite, siteName } from "./interaction-morph/ligand.ts";
 import {
   buildInterfaceMorph,
+  type InterfaceSide,
   type InterfaceSite,
 } from "./interaction-morph/interface.ts";
 import {
@@ -125,57 +126,32 @@ const COMPLEXES = {
   "2vll": {
     url: mhc1Url,
     title: "MHC class I HLA-A2 · flu M1 peptide (2VLL)",
-    interface: {
-      layout: "groove",
-      first: [
-        {
-          name: "HLA-A2 heavy chain",
-          chains: ["A"],
-          color: [0.36, 0.54, 0.76, 1],
-        },
-        {
-          name: "β2-microglobulin",
-          chains: ["B"],
-          tag: "β2m",
-          color: [0.36, 0.66, 0.56, 1],
-        },
-      ],
-      second: {
-        name: "GILGFVFTL peptide",
-        chains: ["C"],
-        color: [0.96, 0.7, 0.32, 1],
+    site: { chain: "C" },
+    sides: [
+      {
+        name: "HLA-A2 heavy chain (A)",
+        chains: ["A"],
+        color: [0.36, 0.54, 0.76, 1],
       },
-    },
+      {
+        name: "β2-microglobulin (B)",
+        chains: ["B"],
+        color: [0.36, 0.66, 0.56, 1],
+      },
+    ],
     note:
-      "The peptide runs N to C down the middle; groove residues sit above or below it as they do in 3D. The conserved hydrogen bonds to the peptide's two ends are a test oracle.",
+      "The peptide GILGFVFTL is drawn as a ligand: its own chain, bonds from the file plus its peptide bonds. The conserved hydrogen bonds to its two ends are a test oracle.",
   },
   "1dlh": {
     url: mhc2Url,
     title: "MHC class II HLA-DR1 · HA peptide (1DLH)",
-    interface: {
-      layout: "groove",
-      first: [
-        {
-          name: "DR α chain",
-          chains: ["A"],
-          tag: "α",
-          color: [0.36, 0.54, 0.76, 1],
-        },
-        {
-          name: "DR β chain",
-          chains: ["B"],
-          tag: "β",
-          color: [0.36, 0.66, 0.56, 1],
-        },
-      ],
-      second: {
-        name: "HA 306–318 peptide",
-        chains: ["C"],
-        color: [0.96, 0.7, 0.32, 1],
-      },
-    },
+    site: { chain: "C" },
+    sides: [
+      { name: "DR α chain (A)", chains: ["A"], color: [0.36, 0.54, 0.76, 1] },
+      { name: "DR β chain (B)", chains: ["B"], color: [0.36, 0.66, 0.56, 1] },
+    ],
     note:
-      "The peptide runs N to C down the middle; groove residues sit above or below it as they do in 3D. The conserved hydrogen bonds to the peptide backbone are a test oracle.",
+      "The peptide HA 306–318 is drawn as a ligand. The conserved hydrogen bonds to its backbone are a test oracle.",
   },
 } as const;
 type ComplexId = keyof typeof COMPLEXES;
@@ -185,6 +161,8 @@ type Complex = {
   note: string;
   site?: LigandSite;
   interface?: InterfaceSite;
+  /** Chain groups to colour residues by, around a ligand or peptide. */
+  sides?: readonly InterfaceSide[];
 };
 const complex = (id: ComplexId): Complex => COMPLEXES[id];
 
@@ -876,7 +854,9 @@ export const experiment: Experiment = {
             buildInterfaceMorph(data, c.interface!, c.title)
           )
           : Promise.all([loadRDKit(), loadStructure(c.url, c.title)])
-            .then(([RDKit, data]) => buildMorph(RDKit, data, c.site!, c.title));
+            .then(([RDKit, data]) =>
+              buildMorph(RDKit, data, c.site!, c.title, c.sides)
+            );
         morphs.set(id, loading);
       }
       return loading;
@@ -930,7 +910,7 @@ export const experiment: Experiment = {
           new Set(morph.contacts.map((x) => x.partner!.key)).size
         } of the ${c.interface.second.name}. ${c.note}`
         : `${morph.contacts.length} contacts with ${residues} residues of ${morph.ligand.names.length}-atom ${
-          c.site!.comp
+          siteName(c.site!)
         }. Pose fit ${morph.pose.fit.toFixed(2)} Å RMS. ${c.note}${unplaced}`;
       // Which colour is which source, for an interface's outlines and sticks.
       sources.innerHTML = (morph.sides ?? []).map((side) =>
@@ -949,7 +929,11 @@ export const experiment: Experiment = {
       status.textContent = `Loading ${complex(id).title}${
         complex(id).interface ? "" : " and RDKit.js"
       }…`;
-      isolate.textContent = complex(id).interface ? "Interface" : "Ligand";
+      isolate.textContent = complex(id).interface
+        ? "Interface"
+        : complex(id).site!.comp
+        ? "Ligand"
+        : "Peptide";
       void morphOf(id).then((morph) => {
         if (!live) return;
         selected = null;
