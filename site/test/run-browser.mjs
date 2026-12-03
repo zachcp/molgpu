@@ -2293,11 +2293,25 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error)));
     page.on("console", (message) => {
-      if (
-        message.location().url.endsWith("/1eve.bcif") &&
-        message.text().includes("503")
-      ) return;
       if (message.type() === "error") errors.push(message.text());
+    });
+    await page.addInitScript(() => {
+      const fetch = globalThis.fetch.bind(globalThis);
+      const gate = Promise.withResolvers();
+      globalThis.releaseAntibody = gate.resolve;
+      let failDonepezil = true;
+      globalThis.fetch = async (input, options) => {
+        const url = String(input);
+        if (url.endsWith("/1vfb.bcif")) {
+          globalThis.antibodyRequested = true;
+          await gate.promise;
+        }
+        if (url.endsWith("/1eve.bcif") && failDonepezil) {
+          failDonepezil = false;
+          return new Response(null, { status: 503 });
+        }
+        return fetch(input, options);
+      };
     });
     // RDKit.js comes from its pinned CDN build: this test needs network.
     await page.goto("http://127.0.0.1:5192/#experiments/interaction-morph");
@@ -2355,34 +2369,19 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
     const donepezil = page.getByRole("button", { name: /donepezil/ });
     const antibody = page.getByRole("button", { name: /D1\.3/ });
     // Deliberately finish an older load after the latest choice is published.
-    const seen = Promise.withResolvers();
-    const release = Promise.withResolvers();
-    await page.route("**/1vfb.bcif", async (route) => {
-      seen.resolve();
-      await release.promise;
-      await route.continue();
-    }, { times: 1 });
     await antibody.click();
-    try {
-      await seen.promise;
-      await page.route(
-        "**/1eve.bcif",
-        (route) => route.fulfill({ status: 503 }),
-        {
-          times: 1,
-        },
-      );
-      await donepezil.click();
-      await page.getByText("Unable to load", { exact: false }).waitFor();
-      // The same choice retries a failed load instead of reusing its rejection.
-      await donepezil.click();
-      await page.waitForFunction(() =>
-        document.querySelector(".morph")?.parentElement?.dataset.complex ===
-          "1eve"
-      );
-    } finally {
-      release.resolve();
-    }
+    await page.waitForFunction(() => globalThis.antibodyRequested);
+    await donepezil.click();
+    await page.getByText("Unable to load", { exact: false }).waitFor();
+    // The same choice retries a failed load instead of reusing its rejection.
+    await donepezil.click();
+    await page.waitForFunction(() =>
+      document.querySelector(".morph")?.parentElement?.dataset.complex ===
+        "1eve"
+    );
+    const antibodyResponse = page.waitForResponse("**/1vfb.bcif");
+    await page.evaluate(() => globalThis.releaseAntibody());
+    await (await antibodyResponse).finished();
     const stale = await page.waitForFunction(
       () =>
         document.querySelector(".morph")?.parentElement?.dataset.complex ===
