@@ -8,6 +8,7 @@
 import {
   activeAtoms,
   attributeColumn,
+  BOND_FLAGS,
   elementSymbolForAtomicNumber,
   type StructureData,
 } from "@molgpu/table";
@@ -52,14 +53,19 @@ const pad = (value: string | number, width: number) =>
 
 /**
  * The heavy atoms of `site` (first model, primary altloc) in row order; for a
- * peptide chain, those of its amino-acid residues (the ones with a Cα).
+ * peptide chain, those of its polymeric amino-acid residues with a Cα.
  */
 export function ligandRows(data: StructureData, site: LigandSite): number[] {
   const { atoms, residues, chains } = data.topology;
   const peptide = new Set<number>();
   if (site.comp === undefined) {
     for (const atom of activeAtoms(data)) {
-      if (atoms.name[atom] === "CA") peptide.add(atoms.residue[atom]);
+      const r = atoms.residue[atom];
+      const entity = chains.entityType?.[residues.chain[r]];
+      if (
+        atoms.name[atom] === "CA" && atoms.element[atom] === 6 &&
+        residues.polymer[r] === "protein" && (!entity || entity === "polymer")
+      ) peptide.add(r);
     }
   }
   const rows: number[] = [];
@@ -82,26 +88,50 @@ export function ligandRows(data: StructureData, site: LigandSite): number[] {
 
 /** MDL molblock of the ligand with the file's own bond orders and charges. */
 export function ligandMolblock(data: StructureData, rows: number[]): string {
-  const { atoms, links } = data.topology;
+  const { atoms, links, residues } = data.topology;
   const index = new Map(rows.map((row, i) => [row, i]));
   const bonds: [number, number, number][] = [];
+  const bonded = new Set<string>();
+  const add = (a: number, b: number, order: number) => {
+    const key = `${Math.min(a, b)}:${Math.max(a, b)}`;
+    if (bonded.has(key)) return;
+    bonded.add(key);
+    bonds.push([a, b, order]);
+  };
   for (let k = 0; links && k < links.count; k++) {
     const a = index.get(links.a[k]), b = index.get(links.b[k]);
-    if (a !== undefined && b !== undefined && links.order[k]) {
-      bonds.push([a, b, links.order[k]]);
+    if (
+      a !== undefined && b !== undefined && links.order[k] &&
+      links.flags[k] & (BOND_FLAGS.covalent | BOND_FLAGS.disulfide)
+    ) {
+      add(a, b, links.order[k]);
     }
   }
-  // A peptide's chem_comp_bond rows are per residue: the peptide bonds that
-  // join them are the polymer's, made here where C(i) and N(i+1) are bonded
-  // in the structure.
+  if (!bonds.length) {
+    throw new Error(
+      "The structure declares no covalent bond orders for this ligand",
+    );
+  }
+  // Fill in omitted backbone links only between consecutive positions in
+  // the same polymer chain. Adjacent table rows may span a gap or a chain break.
   const P = data.positions;
-  const byName = new Map(rows.map((row) => [
-    `${atoms.residue[row]}:${atoms.name[row]}`,
-    row,
-  ]));
+  const nitrogen = new Map<string, number>();
   for (const row of rows) {
-    if (atoms.name[row] !== "C") continue;
-    const next = byName.get(`${atoms.residue[row] + 1}:N`);
+    const r = atoms.residue[row];
+    if (
+      atoms.name[row] === "N" && atoms.element[row] === 7 &&
+      residues.polymer[r] === "protein" && residues.labelSeq[r] > 0
+    ) nitrogen.set(`${residues.chain[r]}:${residues.labelSeq[r]}`, row);
+  }
+  for (const row of rows) {
+    const r = atoms.residue[row];
+    if (
+      atoms.name[row] !== "C" || atoms.element[row] !== 6 ||
+      residues.polymer[r] !== "protein" || residues.labelSeq[r] <= 0
+    ) continue;
+    const next = nitrogen.get(
+      `${residues.chain[r]}:${residues.labelSeq[r] + 1}`,
+    );
     if (
       next !== undefined &&
       Math.hypot(
@@ -109,12 +139,7 @@ export function ligandMolblock(data: StructureData, rows: number[]): string {
           P[3 * row + 1] - P[3 * next + 1],
           P[3 * row + 2] - P[3 * next + 2],
         ) < 2
-    ) bonds.push([index.get(row)!, index.get(next)!, 1]);
-  }
-  if (!bonds.length) {
-    throw new Error(
-      "The structure declares no bond orders for this ligand (no chem_comp_bond)",
-    );
+    ) add(index.get(row)!, index.get(next)!, 1);
   }
   const charge = attributeColumn(data, "formalCharge")?.values;
   const charged = rows.map((row, i) => [i, charge?.[row] ?? 0])

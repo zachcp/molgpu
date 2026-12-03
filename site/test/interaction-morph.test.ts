@@ -3,9 +3,14 @@
 // from its pinned, hash-checked CDN build.
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { structureFromBcif } from "@molgpu/io";
+import { BOND_FLAGS, type Links } from "@molgpu/table";
 import { loadRDKit } from "../src/experiments/interaction-morph/rdkit.ts";
 import { buildInterfaceMorph } from "../src/experiments/interaction-morph/interface.ts";
-import { buildLigand } from "../src/experiments/interaction-morph/ligand.ts";
+import {
+  buildLigand,
+  ligandMolblock,
+  ligandRows,
+} from "../src/experiments/interaction-morph/ligand.ts";
 import { ligandContacts } from "../src/experiments/interaction-morph/contacts.ts";
 import { fitPose } from "../src/experiments/interaction-morph/layout.ts";
 import {
@@ -242,6 +247,66 @@ Deno.test("antibody contacts find D1.3's published hydrogen bonds and settle int
       P[3 * rows[0] + 2] - P[3 * rows[last] + 2],
     ),
     1e-3,
+  );
+});
+
+Deno.test("peptide bonds respect declared connectivity and sequence gaps", async () => {
+  const data = await structureFromBcif(
+    await read("../assets/interaction-morph/2vll.bcif"),
+  );
+  const { atoms, links, residues } = data.topology;
+  const rows = ligandRows(data, { chain: "C" });
+  const atom = (name: string, seq: number) =>
+    rows.find((row) =>
+      atoms.name[row] === name && residues.labelSeq[atoms.residue[row]] === seq
+    )!;
+  const c = atom("C", 1), n = atom("N", 2), o = atom("O", 2);
+  const a = atom("N", 1);
+  const declared: Links = {
+    count: links!.count + 2,
+    a: Uint32Array.of(...links!.a, n, a),
+    b: Uint32Array.of(...links!.b, c, o),
+    flags: Uint8Array.of(
+      ...links!.flags,
+      BOND_FLAGS.covalent,
+      BOND_FLAGS.hydrogen,
+    ),
+    order: Uint8Array.of(...links!.order, 1, 1),
+    source: [...links!.source, "struct_conn", "struct_conn"],
+  };
+  const count = (source: typeof data, x: number, y: number) => {
+    const [i, j] = [rows.indexOf(x) + 1, rows.indexOf(y) + 1];
+    assert(i > 0 && j > 0);
+    const lines = ligandMolblock(source, rows).split("\n");
+    return lines.slice(4 + rows.length, -1).filter((line) => {
+      const [a, b] = [Number(line.slice(0, 3)), Number(line.slice(3, 6))];
+      return (a === i && b === j) || (a === j && b === i);
+    }).length;
+  };
+  const annotated = {
+    ...data,
+    topology: { ...data.topology, links: declared },
+  };
+  assertEquals(
+    count(annotated, c, n),
+    1,
+    "declared peptide bond is not doubled",
+  );
+  assertEquals(count(annotated, a, o), 0, "hydrogen bond is not covalent");
+  const labelSeq = residues.labelSeq.map((seq, r) =>
+    residues.chain[r] === residues.chain[atoms.residue[n]] && seq >= 2
+      ? seq + 1
+      : seq
+  );
+  const gap = {
+    ...data,
+    topology: { ...data.topology, residues: { ...residues, labelSeq } },
+  };
+  assertEquals(count(data, c, n), 1, "continuous peptide is joined");
+  assertEquals(
+    count(gap, c, n),
+    0,
+    "nearby atoms do not bridge a sequence gap",
   );
 });
 
