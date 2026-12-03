@@ -45,6 +45,7 @@ import fontUrl from "../../assets/font.ttf?url";
 import { loadStructure } from "../demos/data.ts";
 import { SharedWebGPU } from "../demos/viewer.tsx";
 import type { Experiment } from "../pages/experiments.tsx";
+import { Marks } from "./interaction-morph/marks.ts";
 import { loadRDKit, RDKIT_VERSION } from "./interaction-morph/rdkit.ts";
 import { type LigandSite, siteName } from "./interaction-morph/ligand.ts";
 import {
@@ -57,8 +58,9 @@ import {
   buildMorph,
   fade,
   type Morph,
-  positionsAt,
+  pointAt,
   type ResidueClass,
+  stageAt,
 } from "./interaction-morph/morph.ts";
 import type { ContactType } from "./interaction-morph/contacts.ts";
 
@@ -189,6 +191,11 @@ const ELEMENT: Record<string, RGBA> = {
 };
 const LIGAND_BOND: RGBA = [0.95, 0.96, 0.98, 1];
 const RESIDUE_BOND: RGBA = [0.5, 0.57, 0.67, 1];
+const MARK_COLORS = {
+  element: ELEMENT,
+  residue: RESIDUE_BOND,
+  ligand: LIGAND_BOND,
+};
 export const CONTACT_STYLE: Record<
   ContactType,
   { color: RGBA; dash: number[]; name: string }
@@ -251,10 +258,6 @@ const DISC: Record<ResidueClass, RGBA> = {
 const DISC_EDGE: RGBA = [0.62, 0.7, 0.8, 1];
 
 type P3 = [number, number, number];
-const point = (
-  p: readonly number[],
-  i: number,
-): P3 => [p[3 * i], p[3 * i + 1], p[3 * i + 2]];
 const mean = (ps: P3[]): P3 =>
   ps.reduce(
     (
@@ -288,9 +291,11 @@ const withAlpha = (c: RGBA, a: number): RGBA => [c[0], c[1], c[2], c[3] * a];
 
 /** Everything @use-gpu/plot draws at `time`, from one sample of the curve. */
 function frame(morph: Morph, time: number, selected: string | null) {
-  const p = positionsAt(morph, time);
-  const n = morph.ligand.names.length;
-  const at = (i: number) => point(p, i);
+  const stage = stageAt(morph, time);
+  const hetero = [...morph.ligand.names.keys()].filter((i) =>
+    morph.element[i] !== "C"
+  );
+  const at = (i: number): P3 => pointAt(morph, stage, i);
   const toward = (i: number, rows: readonly number[]) => {
     const pts = rows.map((row) => morph.pointOf.get(row)).filter((
       k,
@@ -299,32 +304,6 @@ function frame(morph: Morph, time: number, selected: string | null) {
   };
   const diagram = fade(time, BEAT.flat + 0.6, END); // 2D marks fade in
   const sticks = 1 - fade(time, BEAT.flat + 0.3, END - 0.4); // residue sticks fade out
-
-  // Double bonds: a second, shorter line on the inside, as a 2D drawing has.
-  const doubles: P3[][] = [];
-  const ringCentre = (a: number, b: number) => {
-    const ring = morph.ligand.rings.find((r) => r.includes(a) && r.includes(b));
-    return ring ? mean(ring.map(at)) : null;
-  };
-  for (const { a, b, order } of morph.ligandBonds) {
-    if (order !== 2) continue;
-    const A = at(a), B = at(b);
-    const dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy) || 1;
-    let nx = -dy / l, ny = dx / l;
-    const c = ringCentre(a, b) ??
-      mean(
-        [...morph.ligand.neighbors[a], ...morph.ligand.neighbors[b]].filter((
-          k,
-        ) => k !== a && k !== b).map(at)
-          .concat([mean([A, B])]),
-      );
-    if ((c[0] - A[0]) * nx + (c[1] - A[1]) * ny < 0) [nx, ny] = [-nx, -ny];
-    const o = 0.42, s = 0.16;
-    doubles.push([
-      [A[0] + dx * s + nx * o, A[1] + dy * s + ny * o, A[2]],
-      [B[0] - dx * s + nx * o, B[1] - dy * s + ny * o, B[2]],
-    ]);
-  }
 
   const lines = new Map<ContactType, { segments: P3[][]; wide: P3[][] }>();
   const markers: P3[] = [];
@@ -351,53 +330,19 @@ function frame(morph: Morph, time: number, selected: string | null) {
       }
     }
   }
-  const hetero = [...Array(n).keys()].filter((i) => morph.element[i] !== "C");
   return {
-    // A 2D drawing stops a bond short of a heteroatom's letter.
-    ligandBonds: morph.ligandBonds.map(({ a, b }) => {
-      const A = at(a), B = at(b);
-      const l = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]) || 1;
-      const gap = (i: number) =>
-        morph.element[i] === "C" ? 0 : 0.42 * diagram / l;
-      const ga = gap(a), gb = gap(b);
-      return [
-        A.map((v, k) => v + (B[k] - v) * ga) as P3,
-        B.map((v, k) => v + (A[k] - v) * gb) as P3,
-      ];
-    }),
-    doubles,
-    // Per source (chain group): an interface colours each side's sticks.
-    residueBonds: (() => {
-      const sideOf = new Map<number, number>();
-      for (const r of morph.residues) {
-        for (const i of r.points) sideOf.set(i, r.side ?? -1);
-      }
-      const bySide = new Map<number, P3[][]>();
-      for (const [a, b] of morph.residueBonds) {
-        const side = sideOf.get(a) ?? -1;
-        bySide.set(side, [...bySide.get(side) ?? [], [at(a), at(b)]]);
-      }
-      return bySide;
-    })(),
-    selectedBonds: morph.residueBonds
-      .filter(([a]) =>
-        morph.residues.find((r) => r.key === selected)?.points.includes(a)
-      )
-      .map(([a, b]) => [at(a), at(b)]),
-    heteroPositions: hetero.map(at),
-    heteroColors: hetero.map((i) => ELEMENT[morph.element[i]] ?? ELEMENT.C),
-    heteroLabels: hetero.map((i) => morph.element[i]),
     lines,
     markers,
     lashes,
     distances,
-    residueLabels: morph.residues.map((r) => ({
-      at: (() => {
-        const c = mean(r.points.map(at));
-        return [c[0], c[1], c[2] + 0.5] as P3;
-      })(),
-      text: r.label,
-    })),
+    stage,
+    // Text stays on the CPU: plot 0.21.0's Label counts its items from CPU
+    // positions, and raw LabelLayer does not order with plot's layers.
+    hetero: hetero.map((i) => ({ at: at(i), text: morph.element[i] })),
+    residueLabels: morph.residues.map((r) => {
+      const c = mean(r.points.map(at));
+      return { at: [c[0], c[1], c[2] + 0.5] as P3, text: r.label };
+    }),
     diagram,
     sticks,
     // The protein stays whole while the camera closes in, then fades away.
@@ -436,6 +381,17 @@ const Scene: LC<
     discs.set(group, entry);
   }
   const chosen = morph.residues.find((r) => r.key === selected);
+  // The selected residue's sticks, as point pairs: uploaded on selection.
+  const selectedBonds = useMemo(() => {
+    const points = new Set(chosen?.points ?? []);
+    return Uint32Array.from(
+      morph.residueBonds.filter(([a]) => points.has(a)).flat(),
+    );
+  }, [morph, chosen]);
+  const sideOfMorph = useMemo(
+    () => (side: number | undefined) => sideColor(morph, side),
+    [morph],
+  );
   // Each source of an interface is drawn in its own colour.
   const sides = useMemo(() => {
     if (!morph.sides) return [{ select: PROTEIN, color: PROTEIN_COLOR }];
@@ -507,61 +463,16 @@ const Scene: LC<
             />
           )
           : null}
-        {f.sticks > 0.02
-          ? [...f.residueBonds].map(([side, positions]) => (
-            <Line
-              depthTest={depth}
-              positions={positions}
-              color={withAlpha(
-                sideColor(morph, side) ?? RESIDUE_BOND,
-                f.sticks,
-              )}
-              width={3.5}
-            />
-          ))
-          : null}
-        {f.sticks > 0.02 && f.selectedBonds.length
-          ? (
-            <Line
-              depthTest={depth}
-              positions={f.selectedBonds}
-              color={[1, 1, 1, f.sticks]}
-              width={5}
-            />
-          )
-          : null}
-        {f.ligandBonds.length
-          ? (
-            <Line
-              depthTest={depth}
-              positions={f.ligandBonds}
-              color={LIGAND_BOND}
-              width={4}
-            />
-          )
-          : null}
-        {f.diagram > 0.02 && f.doubles.length
-          ? (
-            <Line
-              depthTest={depth}
-              positions={f.doubles}
-              color={withAlpha(LIGAND_BOND, f.diagram)}
-              width={3}
-            />
-          )
-          : null}
-        {f.diagram < 0.98 && f.heteroPositions.length
-          ? (
-            <Point
-              depthTest={depth}
-              positions={f.heteroPositions}
-              colors={f.heteroColors}
-              size={9}
-              opacity={1 - f.diagram}
-              shape="circle"
-            />
-          )
-          : null}
+        <Marks
+          morph={morph}
+          stage={f.stage}
+          selected={selectedBonds}
+          colors={MARK_COLORS}
+          side={sideOfMorph}
+          diagram={f.diagram}
+          sticks={f.sticks}
+          depth={depth}
+        />
         {[...f.lines].flatMap(([type, { segments, wide }]) => {
           const style = CONTACT_STYLE[type];
           const faint = type === "hydrophobic" ? 1 - 0.75 * f.diagram : 1;
@@ -601,12 +512,14 @@ const Scene: LC<
             />
           )
           : null}
-        {f.diagram > 0.02 && f.heteroPositions.length
+        {f.diagram > 0.02 && f.hetero.length
           ? (
             <Label
-              positions={f.heteroPositions}
-              labels={f.heteroLabels}
-              colors={f.heteroColors.map((c) => withAlpha(c, f.diagram))}
+              positions={f.hetero.map((h) => h.at)}
+              labels={f.hetero.map((h) => h.text)}
+              colors={f.hetero.map((h) =>
+                withAlpha(ELEMENT[h.text] ?? ELEMENT.C, f.diagram)
+              )}
               size={15}
               weight="bold"
               depthTest={false}
@@ -614,16 +527,20 @@ const Scene: LC<
             />
           )
           : null}
-        <Label
-          positions={f.residueLabels.map((l) => l.at)}
-          labels={f.residueLabels.map((l) => l.text)}
-          // A label fits inside its disc: smaller type when a crowded diagram
-          // is drawn small, never larger than 13 px.
-          size={Math.max(8, Math.min(13, 0.62 * pxPerA))}
-          color={[0.92, 0.95, 1, f.labels]}
-          depthTest={false}
-          zBias={10}
-        />
+        {f.residueLabels.length
+          ? (
+            <Label
+              positions={f.residueLabels.map((l) => l.at)}
+              labels={f.residueLabels.map((l) => l.text)}
+              // A label fits inside its disc: smaller type when a crowded
+              // diagram is drawn small, never larger than 13 px.
+              size={Math.max(8, Math.min(13, 0.62 * pxPerA))}
+              color={[0.92, 0.95, 1, f.labels]}
+              depthTest={false}
+              zBias={10}
+            />
+          )
+          : null}
         {f.distances.length
           ? (
             <Label

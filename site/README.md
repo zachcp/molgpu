@@ -111,9 +111,13 @@ time). All of it runs in the browser from the loaded structure:
   without placing hydrogens. Metal contacts and water bridges are not modeled.
 - The view ports BindView's `pose_of`; residues are discs seated by a small
   deterministic placer that favors the side each occupies in 3D.
-- `@use-gpu/plot` draws sticks, contacts, discs and labels from one
-  `@molgpu/timeline` curve; Molgpu's `Cartoon` gives context and fades out. Plot
-  0.21.0 parses `dash` but does not draw it, so dashes are cut on the CPU.
+- Every point's three keyframes are uploaded once per complex. A
+  `@molgpu/timeline` curve picks which two to blend, and WGSL positions the
+  sticks, bonds and atom dots (workbench `LineLayer`/`PointLayer`), so a frame
+  writes only uniforms. `@use-gpu/plot` draws contacts, discs and labels;
+  Molgpu's `Cartoon` gives context and fades out. Plot 0.21.0 shapes take CPU
+  positions only and do not draw `dash`, so those few marks are computed and
+  dashed on the CPU.
 
 1T46 (c-Kit with imatinib) is BindView's reference case; its golden graph and
 PLIP table are test-only oracles in `test/fixtures/interaction-morph/` (see the

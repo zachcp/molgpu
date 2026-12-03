@@ -275,7 +275,7 @@ export function buildInterfaceMorph(
   for (const { disc, points } of residues) {
     for (const i of points) keys[2].set([disc.x, disc.y, -0.4], 3 * i);
   }
-  const { curve, camera } = storyCurves(
+  const { stage, camera } = storyCurves(
     rotated,
     source,
     keys,
@@ -296,7 +296,7 @@ export function buildInterfaceMorph(
     residueBonds,
     pointOf,
     keys,
-    curve,
+    stage,
     camera,
     unplaced: [],
     sides,

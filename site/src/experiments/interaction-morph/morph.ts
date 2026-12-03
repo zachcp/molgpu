@@ -99,8 +99,10 @@ export interface Morph {
   readonly residueBonds: readonly [number, number][];
   /** Structure row → point index. */
   readonly pointOf: ReadonlyMap<number, number>;
+  /** Keys 0, 1 and 2: every point's position, 3 floats each. */
   readonly keys: readonly Float32Array[];
-  readonly curve: Curve<readonly number[]>;
+  /** Which keys to blend at a time: `stageAt` splits it into a pair. */
+  readonly stage: Curve<number>;
   /**
    * Orbit radius (Å), target (pose frame) and the front cut of the protein
    * (keep depth ≤ cut): the whole protein, the pocket, then the diagram.
@@ -229,7 +231,7 @@ export function buildMorph(
   for (const r of residues) {
     for (const i of r.points) keys[2].set([r.disc.x, r.disc.y, -0.4], 3 * i);
   }
-  const { curve, camera } = storyCurves(rotated, source, keys, residues, n);
+  const { stage, camera } = storyCurves(rotated, source, keys, residues, n);
 
   return {
     name,
@@ -245,16 +247,40 @@ export function buildMorph(
     residueBonds,
     pointOf,
     keys,
-    curve,
+    stage,
     camera,
     unplaced: placed.filter((p) => p.unplaced).map((p) => p.key),
     sides,
   };
 }
 
-/** Point positions at `time` seconds (a fresh array). */
-export const positionsAt = (morph: Morph, time: number) =>
-  sample(morph.curve, time) as readonly number[];
+/** Keys `a` and `b` and the eased weight between them at `time` seconds. */
+export function stageAt(morph: Morph, time: number): [number, number, number] {
+  const s = sample(morph.stage, time);
+  const a = Math.min(Math.floor(s), morph.keys.length - 2);
+  return [a, a + 1, s - a];
+}
+
+/** Point `i` at a stage from `stageAt`, as the GPU computes it. */
+export function pointAt(
+  morph: Morph,
+  [a, b, w]: readonly number[],
+  i: number,
+): [number, number, number] {
+  const A = morph.keys[a], B = morph.keys[b];
+  return [0, 1, 2].map((k) =>
+    A[3 * i + k] + (B[3 * i + k] - A[3 * i + k]) * w
+  ) as [number, number, number];
+}
+
+/** Every point's position at `time` seconds (a fresh array; for tests). */
+export const positionsAt = (morph: Morph, time: number) => {
+  const stage = stageAt(morph, time);
+  return Array.from(
+    { length: morph.pointCount },
+    (_, i) => pointAt(morph, stage, i),
+  ).flat();
+};
 
 /** 0 before `from`, 1 after `to`, cosine between: one shared fade shape. */
 export const fade = (time: number, from: number, to: number) => {
@@ -277,10 +303,12 @@ export function storyCurves(
 ) {
   const { atoms } = source.topology;
   // Atoms stay where the crystal has them until the context has gone.
-  const curve = createCurve(
+  // Which keys to blend, as one scalar: 0 is key 0, 1.5 halfway from key 1 to
+  // key 2. Points hold at key 0 until the context has gone.
+  const stage = createCurve(
     [BEAT.context, BEAT.isolated, BEAT.flat, BEAT.diagram].map((time, k) => ({
       time,
-      value: Array.from(keys[Math.max(0, k - 1)]),
+      value: Math.max(0, k - 1),
       ease: "cosine" as const,
     })),
   );
@@ -336,5 +364,5 @@ export function storyCurves(
     { time: BEAT.diagram, value: [diagram, middle[0], middle[1], 0, cut] },
   ]);
 
-  return { curve, camera };
+  return { stage, camera };
 }
