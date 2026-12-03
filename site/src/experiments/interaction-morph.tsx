@@ -670,9 +670,8 @@ const Stage: LC<{ initial: ViewState; bus: EventTarget; host: HTMLElement }> = (
   const [radius, tx, ty, tz, cut] = sample(morph.camera, time) as number[];
   const target = [tx, ty, tz];
   return use(OrbitControls, {
-    // A tiny bearing change reseeds upstream's state: "Face" restores the front view.
-    bearing: view * 1e-6,
-    pitch: 0,
+    // Reseed all orbit controls, including pitch and zoom, at the same beat.
+    version: view,
     // The user's zoom is a factor on the story's radius.
     radius: 1,
     minRadius: 0.25,
