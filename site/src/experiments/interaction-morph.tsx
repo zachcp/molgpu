@@ -287,6 +287,8 @@ const circle = (
 // perspective, a ring nearer the camera drifts off its disc away from the
 // view's centre. Plot layers draw in order in the diagram, not by depth.
 const DISC_Z = -0.45;
+/** Å between distance labels' anchors: about one label's width. */
+const LABEL_CLEAR = 1.1;
 const withAlpha = (c: RGBA, a: number): RGBA => [c[0], c[1], c[2], c[3] * a];
 
 /** Everything @use-gpu/plot draws at `time`, from one sample of the curve. */
@@ -320,7 +322,23 @@ function frame(morph: Morph, time: number, selected: string | null) {
       lines.set(c.type, entry);
       if (c.ligand.length > 1) markers.push(lig);
       if (c.type === "hbond" || c.type === "saltbridge") {
-        distances.push({ at: mean([res, lig]), text: c.distance.toFixed(2) });
+        // Slide along its own line to the first spot clear of the labels
+        // already placed (in the drawing plane), so crowded diagrams don't
+        // stack numbers; the midpoint if none is clear.
+        const along = (t: number): P3 => [
+          res[0] + (lig[0] - res[0]) * t,
+          res[1] + (lig[1] - res[1]) * t,
+          res[2] + (lig[2] - res[2]) * t,
+        ];
+        const clear = [0.5, 0.38, 0.62, 0.28, 0.72].map(along).find((p) =>
+          distances.every((d) =>
+            Math.hypot(d.at[0] - p[0], d.at[1] - p[1]) > LABEL_CLEAR
+          )
+        );
+        distances.push({
+          at: clear ?? along(0.5),
+          text: c.distance.toFixed(2),
+        });
       }
       if (c.type === "hydrophobic") {
         const d = r.disc, a = Math.atan2(lig[1] - d.y, lig[0] - d.x);
