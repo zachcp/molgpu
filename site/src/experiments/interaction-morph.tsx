@@ -858,6 +858,7 @@ export const experiment: Experiment = {
               buildMorph(RDKit, data, c.site!, c.title, c.sides)
             );
         morphs.set(id, loading);
+        loading.catch(() => morphs.delete(id));
       }
       return loading;
     };
@@ -922,7 +923,9 @@ export const experiment: Experiment = {
       host.dataset.contacts = String(morph.contacts.length);
       host.dataset.complex = id;
     };
+    let request = 0;
     const choose = (id: ComplexId) => {
+      const pending = ++request;
       host.querySelectorAll<HTMLButtonElement>("[data-complex]").forEach((b) =>
         b.setAttribute("aria-pressed", String(b.dataset.complex === id))
       );
@@ -935,7 +938,7 @@ export const experiment: Experiment = {
         ? "Ligand"
         : "Peptide";
       void morphOf(id).then((morph) => {
-        if (!live) return;
+        if (!live || pending !== request) return;
         selected = null;
         table(morph, id);
         const time = Number(slider.value) / 1000;
@@ -960,7 +963,7 @@ export const experiment: Experiment = {
           }));
         } else send({ morph, selected, view: ++view });
       }).catch((error) => {
-        if (live) {
+        if (live && pending === request) {
           status.textContent = String(
             error instanceof Error ? error.message : error,
           );

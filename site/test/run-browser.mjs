@@ -2293,6 +2293,10 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error)));
     page.on("console", (message) => {
+      if (
+        message.location().url.endsWith("/1eve.bcif") &&
+        message.text().includes("503")
+      ) return;
       if (message.type() === "error") errors.push(message.text());
     });
     // RDKit.js comes from its pinned CDN build: this test needs network.
@@ -2341,11 +2345,53 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
     }
     await slider.fill("8000");
     await page.getByRole("button", { name: /Thr670, Hydrogen bond/ }).click();
-    await page.getByRole("button", { name: /donepezil/ }).click();
-    await page.waitForFunction(() =>
-      document.querySelector(".morph")?.parentElement?.dataset.complex ===
-        "1eve"
+    const donepezil = page.getByRole("button", { name: /donepezil/ });
+    const antibody = page.getByRole("button", { name: /D1\.3/ });
+    // Deliberately finish an older load after the latest choice is published.
+    const seen = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    await page.route("**/1vfb.bcif", async (route) => {
+      seen.resolve();
+      await release.promise;
+      await route.continue();
+    }, { times: 1 });
+    await antibody.click();
+    try {
+      await seen.promise;
+      await page.route(
+        "**/1eve.bcif",
+        (route) => route.fulfill({ status: 503 }),
+        {
+          times: 1,
+        },
+      );
+      await donepezil.click();
+      await page.getByText("Unable to load", { exact: false }).waitFor();
+      // The same choice retries a failed load instead of reusing its rejection.
+      await donepezil.click();
+      await page.waitForFunction(() =>
+        document.querySelector(".morph")?.parentElement?.dataset.complex ===
+          "1eve"
+      );
+    } finally {
+      release.resolve();
+    }
+    const stale = await page.waitForFunction(
+      () =>
+        document.querySelector(".morph")?.parentElement?.dataset.complex ===
+          "1vfb",
+      null,
+      { timeout: 2000 },
+    ).catch((error) => {
+      if (error.name !== "TimeoutError") throw error;
+      return null;
+    });
+    assertEquals(
+      stale,
+      null,
+      "a superseded load cannot replace the current complex",
     );
+    assertEquals(await donepezil.getAttribute("aria-pressed"), "true");
     assertEquals(await contacts.count(), 9);
     assert(
       await canvas.evaluate((now, before) => now === before, original),
@@ -2353,7 +2399,7 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
     );
     assertEquals(await viewport.getAttribute("data-time"), "8.000");
     // An antibody–antigen interface takes the same canvas and timeline.
-    await page.getByRole("button", { name: /D1\.3/ }).click();
+    await antibody.click();
     await page.waitForFunction(() =>
       document.querySelector(".morph")?.parentElement?.dataset.complex ===
         "1vfb"
