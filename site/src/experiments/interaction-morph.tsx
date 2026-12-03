@@ -229,17 +229,15 @@ export const CONTACT_STYLE: Record<
   },
 };
 
+const lerp = (a: P3, b: P3, t: number): P3 => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+];
 /** Cut a line into on/off pieces of `pattern` Å, starting at the residue end. */
 const dashed = (a: P3, b: P3, pattern: readonly number[]): P3[][] => {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-  const at = (d: number): P3 => {
-    const t = Math.min(1, d / (l || 1));
-    return [
-      a[0] + (b[0] - a[0]) * t,
-      a[1] + (b[1] - a[1]) * t,
-      a[2] + (b[2] - a[2]) * t,
-    ];
-  };
+  const at = (d: number) => lerp(a, b, Math.min(1, d / (l || 1)));
   const out: P3[][] = [];
   for (let d = 0, k = 0; d < l; k++) {
     const step = pattern[k % pattern.length];
@@ -298,12 +296,11 @@ function frame(morph: Morph, time: number, selected: string | null) {
     morph.element[i] !== "C"
   );
   const at = (i: number): P3 => pointAt(morph, stage, i);
-  const toward = (i: number, rows: readonly number[]) => {
-    const pts = rows.map((row) => morph.pointOf.get(row)).filter((
-      k,
-    ): k is number => k !== undefined);
-    return pts.length ? mean(pts.map(at)) : at(i);
-  };
+  const pointsOf = (rows: readonly number[]) =>
+    rows.flatMap((row) => {
+      const k = morph.pointOf.get(row);
+      return k === undefined ? [] : [at(k)];
+    });
   const diagram = fade(time, BEAT.flat + 0.6, END); // 2D marks fade in
   const sticks = 1 - fade(time, BEAT.flat + 0.3, END - 0.4); // residue sticks fade out
 
@@ -323,24 +320,19 @@ function frame(morph: Morph, time: number, selected: string | null) {
     for (const c of r.contacts) {
       // A residue's atoms gather at its disc's centre; as the discs fade in,
       // end each line at the rims so it does not strike out the labels.
-      const near = toward(0, c.protein);
+      const near = mean(pointsOf(c.protein));
       const far = mean(c.ligand.map(at));
       const span = Math.hypot(
         far[0] - near[0],
         far[1] - near[1],
         far[2] - near[2],
       ) || 1;
-      const rims = diagram *
-        (r.disc.radius + (c.partner ? discOf.get(c.partner.key) ?? 0 : 0));
-      const scale = rims > 0.8 * span ? 0.8 * span / rims : 1;
-      const skip = diagram * r.disc.radius * scale / span;
-      const stop = 1 - (rims - diagram * r.disc.radius) * scale / span;
-      const point = (t: number): P3 => [
-        near[0] + (far[0] - near[0]) * t,
-        near[1] + (far[1] - near[1]) * t,
-        near[2] + (far[2] - near[2]) * t,
-      ];
-      const res = point(skip), lig = point(stop);
+      // Never trim away more than 80% of a short line.
+      const own = diagram * r.disc.radius;
+      const other = diagram * (c.partner ? discOf.get(c.partner.key) ?? 0 : 0);
+      const fit = Math.min(1, 0.8 * span / (own + other || 1));
+      const res = lerp(near, far, own * fit / span);
+      const lig = lerp(near, far, 1 - other * fit / span);
       const entry = lines.get(c.type) ?? { segments: [], wide: [] };
       (r.key === selected ? entry.wide : entry.segments).push(
         ...dashed(res, lig, CONTACT_STYLE[c.type].dash).filter(([a, b]) =>
@@ -353,11 +345,7 @@ function frame(morph: Morph, time: number, selected: string | null) {
         // Slide along its own line to the first spot clear of the labels
         // already placed (in the drawing plane), so crowded diagrams don't
         // stack numbers; the midpoint if none is clear.
-        const along = (t: number): P3 => [
-          res[0] + (lig[0] - res[0]) * t,
-          res[1] + (lig[1] - res[1]) * t,
-          res[2] + (lig[2] - res[2]) * t,
-        ];
+        const along = (t: number) => lerp(res, lig, t);
         const clear = [0.5, 0.38, 0.62, 0.28, 0.72].map(along).find((p) =>
           !underDisc(p) &&
           distances.every((d) =>

@@ -5,7 +5,12 @@
  * RDKit.js depiction, each contact residue gathered into its disc. Everything
  * is renderer-free; the experiment samples it with a scrubbable time.
  */
-import { activeAtoms, type StructureData, withPositions } from "@molgpu/table";
+import {
+  activeAtoms,
+  elementSymbolForAtomicNumber,
+  type StructureData,
+  withPositions,
+} from "@molgpu/table";
 import {
   createCurve,
   createTimeline,
@@ -184,18 +189,9 @@ export function buildMorph(
     const rows = byResidue.get(r) ?? [];
     const points = rows.map((row) => {
       pointRow.push(row);
-      element.push(
-        atoms.element[row] === 7
-          ? "N"
-          : atoms.element[row] === 8
-          ? "O"
-          : atoms.element[row] === 16
-          ? "S"
-          : "C",
-      );
+      element.push(elementSymbolForAtomicNumber(atoms.element[row]));
       return pointRow.length - 1;
     });
-    void k;
     return {
       key: disc.key,
       label: inputs[k].label,

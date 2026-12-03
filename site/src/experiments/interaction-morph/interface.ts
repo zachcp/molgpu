@@ -5,7 +5,12 @@
  * across-the-interface order from 3D. No ligand and no RDKit.js. (A peptide,
  * as an MHC presents, is drawn as a ligand instead: see `buildMorph`.)
  */
-import { activeAtoms, type StructureData, withPositions } from "@molgpu/table";
+import {
+  activeAtoms,
+  elementSymbolForAtomicNumber,
+  type StructureData,
+  withPositions,
+} from "@molgpu/table";
 import { type Contact, interfaceContacts } from "./contacts.ts";
 import { discRadius, type Placed, type Pose, toPose } from "./layout.ts";
 import type { Ligand } from "./ligand.ts";
@@ -231,8 +236,7 @@ export function buildInterfaceMorph(
     const points = (heavy.get(e.residue) ?? []).map((row) => {
       pointOf.set(row, pointRow.length);
       pointRow.push(row);
-      const z = atoms.element[row];
-      element.push(z === 7 ? "N" : z === 8 ? "O" : z === 16 ? "S" : "C");
+      element.push(elementSymbolForAtomicNumber(atoms.element[row]));
       return pointRow.length - 1;
     });
     return { disc, e, points };

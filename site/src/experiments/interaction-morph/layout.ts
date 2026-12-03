@@ -253,15 +253,11 @@ export function placeResidues(
       }
     });
     // Stay on the side of the ligand where the residue lies in 3D.
-    const sx = r.sites.reduce((s, p) => s + p[0], 0) / r.sites.length;
-    const sy = r.sites.reduce((s, p) => s + p[1], 0) / r.sites.length;
     const sd = Math.atan2(r.seed[1] - cy, r.seed[0] - cx);
     const pd = Math.atan2(y - cy, x - cx);
     let turn = Math.abs(sd - pd);
     if (turn > Math.PI) turn = 2 * Math.PI - turn;
     c += 0.8 * turn;
-    void sx;
-    void sy;
     return c;
   };
   const seat = (i: number) => {
