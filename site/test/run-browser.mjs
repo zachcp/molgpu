@@ -2325,6 +2325,21 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
         seconds.toFixed(3),
       );
     }
+    // Play resumes forward from a scrubbed start, and replays from the end.
+    const play = page.getByRole("button", { name: "Play" });
+    for (const beat of ["Protein", "Diagram"]) {
+      await page.getByRole("button", { name: beat, exact: true }).click();
+      await play.click();
+      await page.waitForFunction(() => {
+        const t = Number(
+          document.querySelector("#interaction-morph-viewport")?.dataset.time,
+        );
+        return t > 0.2 && t < 7;
+      });
+      await play.click();
+      assertEquals(await play.getAttribute("aria-pressed"), "false");
+    }
+    await slider.fill("8000");
     await page.getByRole("button", { name: /Thr670, Hydrogen bond/ }).click();
     await page.getByRole("button", { name: /donepezil/ }).click();
     await page.waitForFunction(() =>

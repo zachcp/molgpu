@@ -473,7 +473,12 @@ export function ligandContacts(data: StructureData, lig: Ligand): Contact[] {
       push("hydrophobic", [heavy[closest[2]]], [closest[1]], closest[0]);
     }
   }
-  return out.sort((a, b) =>
+  // When the pocket spans chains (as in a dimer interface), name the chain.
+  const chainOf = (c: Contact) => chains.authId[residues.chain[c.residue]];
+  const named = new Set(out.map(chainOf)).size > 1
+    ? out.map((c) => ({ ...c, label: `${c.label} ${chainOf(c)}` }))
+    : out;
+  return named.sort((a, b) =>
     ORDER[a.type] - ORDER[b.type] || a.residue - b.residue ||
     a.ligand[0] - b.ligand[0]
   );

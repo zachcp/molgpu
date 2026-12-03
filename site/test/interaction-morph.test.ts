@@ -27,6 +27,27 @@ const kit = await structureFromBcif(
 const ache = await structureFromBcif(
   await read("../assets/interaction-morph/1eve.bcif"),
 );
+// Complexes without an oracle: contact residue counts are this port's own.
+const cases: [typeof kit, typeof KIT, number][] = [
+  [kit, KIT, 13],
+  [ache, ACHE, 5],
+  ...await Promise.all(
+    ([
+      ["1m17", { comp: "AQ4", chain: "A", seq: "999" }, 7],
+      ["1hsg", { comp: "MK1", chain: "B", seq: "902" }, 18],
+      ["1stp", { comp: "BTN", chain: "A", seq: "300" }, 10],
+      ["2rh1", { comp: "CAU", chain: "A", seq: "408" }, 11],
+    ] as const).map(async ([file, site, n]): Promise<
+      [typeof kit, typeof KIT, number]
+    > => [
+      await structureFromBcif(
+        await read(`../assets/interaction-morph/${file}.bcif`),
+      ),
+      site,
+      n,
+    ]),
+  ),
+];
 const golden = JSON.parse(
   await text("fixtures/interaction-morph/kit_imatinib.detailed.graph.json"),
 ) as { bond_length: number; nodes: Record<string, [string, number, number]> };
@@ -114,7 +135,7 @@ Deno.test("contacts follow BindView's distance rules against the PLIP oracle", a
 Deno.test("the morph keeps the same points from crystal to a clear diagram", async () => {
   const RDKit = await loadRDKit();
   for (
-    const [data, site, residues] of [[kit, KIT, 13], [ache, ACHE, 5]] as const
+    const [data, site, residues] of cases
   ) {
     const morph = buildMorph(RDKit, data, site, site.comp);
     assertEquals(morph.residues.length, residues);

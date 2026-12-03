@@ -31,6 +31,10 @@ import { Cartoon, Structure } from "@molgpu/viewer";
 import { sample } from "@molgpu/timeline";
 import kitUrl from "../../assets/interaction-morph/1t46.bcif?url";
 import acheUrl from "../../assets/interaction-morph/1eve.bcif?url";
+import egfrUrl from "../../assets/interaction-morph/1m17.bcif?url";
+import hivUrl from "../../assets/interaction-morph/1hsg.bcif?url";
+import streptUrl from "../../assets/interaction-morph/1stp.bcif?url";
+import adrbUrl from "../../assets/interaction-morph/2rh1.bcif?url";
 import fontUrl from "../../assets/font.ttf?url";
 import { loadStructure } from "../demos/data.ts";
 import { SharedWebGPU } from "../demos/viewer.tsx";
@@ -58,6 +62,32 @@ const COMPLEXES = {
     title: "Acetylcholinesterase · donepezil (1EVE)",
     site: { comp: "E20", chain: "A", seq: "2001" },
     note: "Not in BindView's test data: no oracle, computed here only.",
+  },
+  "1m17": {
+    url: egfrUrl,
+    title: "EGFR · erlotinib (1M17)",
+    site: { comp: "AQ4", chain: "A", seq: "999" },
+    note: "Not in BindView's test data: no oracle, computed here only.",
+  },
+  "1hsg": {
+    url: hivUrl,
+    title: "HIV-1 protease · MK1 (1HSG)",
+    site: { comp: "MK1", chain: "B", seq: "902" },
+    note:
+      "The inhibitor sits between the two protease chains, so residues come from both. No oracle.",
+  },
+  "1stp": {
+    url: streptUrl,
+    title: "Streptavidin · biotin (1STP)",
+    site: { comp: "BTN", chain: "A", seq: "300" },
+    note: "Not in BindView's test data: no oracle, computed here only.",
+  },
+  "2rh1": {
+    url: adrbUrl,
+    title: "β2-adrenergic receptor · carazolol (2RH1)",
+    site: { comp: "CAU", chain: "A", seq: "408" },
+    note:
+      "A membrane receptor (with a T4 lysozyme fusion in the same chain). No oracle.",
   },
 } as const;
 type ComplexId = keyof typeof COMPLEXES;
@@ -614,7 +644,11 @@ export const experiment: Experiment = {
         <p class="morph-caption" role="status">Loading…</p>
         <div class="morph-results" role="group" aria-label="Contacts"></div>
       </div>
-      <p class="morph-notes"><a href="https://www.rcsb.org/structure/1T46">RCSB PDB 1T46</a> · <a href="https://www.rcsb.org/structure/1EVE">1EVE</a> · bond orders from each entry's own chem_comp_bond · 2D depiction by <a href="https://www.rdkit.org/">RDKit.js</a> ${RDKIT_VERSION} (CoordGen) · contact rules and pose after <a href="https://github.com/jakob-steuer/bindview">BindView</a> (MIT, DOI 10.5281/zenodo.24568132). A contact here is a distance criterion, not a measure of affinity; no hydrogens, angles or water bridges.</p>
+      <p class="morph-notes">RCSB PDB ${
+      Object.keys(COMPLEXES).map((id) =>
+        `<a href="https://www.rcsb.org/structure/${id.toUpperCase()}">${id.toUpperCase()}</a>`
+      ).join(" · ")
+    } · bond orders from each entry's own chem_comp_bond · 2D depiction by <a href="https://www.rdkit.org/">RDKit.js</a> ${RDKIT_VERSION} (CoordGen) · contact rules and pose after <a href="https://github.com/jakob-steuer/bindview">BindView</a> (MIT, DOI 10.5281/zenodo.24568132). A contact here is a distance criterion, not a measure of affinity; no hydrogens, angles or water bridges.</p>
     </section>`;
     const viewport = host.querySelector<HTMLElement>(
       "#interaction-morph-viewport",
@@ -649,16 +683,15 @@ export const experiment: Experiment = {
     play.onclick = () => {
       if (playing) return stop();
       play.setAttribute("aria-pressed", "true");
-      const from = Number(slider.value) / 1000;
-      const direction = from >= END ? -1 : 1;
+      // Always play forward; from the end, replay from the start. A frame's
+      // timestamp can precede the click, so elapsed time is clamped at 0.
+      const value = Number(slider.value) / 1000;
+      const from = value >= END ? 0 : value;
       const started = performance.now();
       const tick = (now: number) => {
-        const t = Math.max(
-          0,
-          Math.min(END, from + direction * (now - started) / 1000),
-        );
+        const t = Math.min(END, from + Math.max(0, now - started) / 1000);
         setTime(t);
-        playing = t > 0 && t < END ? requestAnimationFrame(tick) : 0;
+        playing = t < END ? requestAnimationFrame(tick) : 0;
         if (!playing) play.setAttribute("aria-pressed", "false");
       };
       playing = requestAnimationFrame(tick);

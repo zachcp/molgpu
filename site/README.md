@@ -93,10 +93,11 @@ coordinates and bonds are retained. Coordinates are unchanged: the prediction
 was made against a holo-aligned predicted receptor and is shown here against the
 experimental receptor, not refit to it.
 
-`#experiments/interaction-morph` scrubs one set of points from a ligand pocket
-in 3D, through the pocket flattened onto the ligand's plane, to a BindView-style
-2D interaction diagram (`?pdb=1eve&t=4` picks the complex and the time). All of
-it runs in the browser from the loaded structure:
+`#experiments/interaction-morph` opens on the whole protein, zooms to the
+ligand's pocket (a `ScissorPlane` clips the protein in front of it), isolates
+the ligand and its contact residues, then scrubs the same points flat into a
+BindView-style 2D interaction diagram (`?pdb=1eve&t=8` picks the complex and the
+time). All of it runs in the browser from the loaded structure:
 
 - Bond orders come from the entry's own `chem_comp_bond` (`topology.links`); no
   SMILES or other fetch. [RDKit.js](https://www.rdkit.org/) sanitizes the ligand
@@ -116,8 +117,11 @@ it runs in the browser from the loaded structure:
 1T46 (c-Kit with imatinib) is BindView's reference case; its golden graph and
 PLIP table are test-only oracles in `test/fixtures/interaction-morph/` (see the
 NOTICE there). 1EVE (acetylcholinesterase with donepezil) is not in BindView's
-data. Both `assets/interaction-morph/*.bcif` are from <https://models.rcsb.org/>
-(PDB archive data, CC0, downloaded 2026-12-03).
+data, nor are 1M17 (EGFR with erlotinib), 1HSG (HIV-1 protease with MK1, bound
+between both chains), 1STP (streptavidin with biotin) and 2RH1 (β2-adrenergic
+receptor with carazolol); those have no oracle. All
+`assets/interaction-morph/*.bcif` are from <https://models.rcsb.org/> (PDB
+archive data, CC0, downloaded 2026-12-03).
 
 `#experiments/pluck` treats a protein's Cα trace as an illustrative string. Its
 protein picker reuses the gallery's local crambin, P450, inhibitor-complex and

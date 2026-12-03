@@ -241,7 +241,20 @@ export function buildMorph(
     return r;
   };
   const pocket = 1.7 * (reach(keys[0]) + 2);
-  const diagram = 1.45 * (reach(keys[2]) + 2);
+  // The diagram is framed on its own bounds, discs included, not on the
+  // ligand's centre: layouts are lopsided when residues crowd one side.
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  const grow = (x: number, y: number, r: number) => {
+    box[0] = Math.min(box[0], x - r), box[1] = Math.min(box[1], y - r);
+    box[2] = Math.max(box[2], x + r), box[3] = Math.max(box[3], y + r);
+  };
+  for (let i = 0; i < n; i++) grow(keys[2][3 * i], keys[2][3 * i + 1], 0);
+  for (const r of residues) grow(r.disc.x, r.disc.y, r.disc.radius);
+  const middle = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+  // OrbitCamera's vertical fov is π/3; the viewport is at least 1.3:1 wide.
+  const diagram = 1.12 *
+    Math.max((box[3] - box[1]) / 2, (box[2] - box[0]) / 2 / 1.3) /
+    Math.tan(Math.PI / 6);
   // The front cut sweeps in from the protein's surface to just in front of
   // the pocket, so the chain behind and around it stays whole.
   let front = -Infinity;
@@ -257,7 +270,7 @@ export function buildMorph(
     },
     { time: BEAT.pocket, value: [pocket, 0, 0, 0, cut] },
     { time: BEAT.flat, value: [pocket, 0, 0, 0, cut], ease: "cosine" as const },
-    { time: BEAT.diagram, value: [diagram, 0, 0, 0, cut] },
+    { time: BEAT.diagram, value: [diagram, middle[0], middle[1], 0, cut] },
   ]);
 
   return {
