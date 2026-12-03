@@ -1,0 +1,159 @@
+// Interaction-morph experiment against BindView's oracles (test-only fixtures,
+// see fixtures/interaction-morph/NOTICE.md). Needs network: RDKit.js is loaded
+// from its pinned, hash-checked CDN build.
+import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import { structureFromBcif } from "@molgpu/io";
+import { loadRDKit } from "../src/experiments/interaction-morph/rdkit.ts";
+import { buildLigand } from "../src/experiments/interaction-morph/ligand.ts";
+import { ligandContacts } from "../src/experiments/interaction-morph/contacts.ts";
+import { fitPose } from "../src/experiments/interaction-morph/layout.ts";
+import {
+  buildMorph,
+  KEYS,
+  positionsAt,
+} from "../src/experiments/interaction-morph/morph.ts";
+
+const read = (path: string) => Deno.readFile(new URL(path, import.meta.url));
+const text = (path: string) =>
+  Deno.readTextFile(new URL(path, import.meta.url));
+const KIT = { comp: "STI", chain: "A", seq: "3" };
+const ACHE = { comp: "E20", chain: "A", seq: "2001" };
+// The chemical component's SMILES for STI (imatinib): a test constant only.
+const STI_SMILES = "Cc1ccc(cc1Nc2nccc(n2)c3cccnc3)NC(=O)c4ccc(cc4)CN5CCN(CC5)C";
+
+const kit = await structureFromBcif(
+  await read("../assets/interaction-morph/1t46.bcif"),
+);
+const ache = await structureFromBcif(
+  await read("../assets/interaction-morph/1eve.bcif"),
+);
+const golden = JSON.parse(
+  await text("fixtures/interaction-morph/kit_imatinib.detailed.graph.json"),
+) as { bond_length: number; nodes: Record<string, [string, number, number]> };
+
+/** RMS after the best rotation and translation (no scale, no reflection). */
+const rigidRms = (a: number[][], b: number[][]) => {
+  const c = (m: number[][]) =>
+    m.reduce((s, p) => [s[0] + p[0] / m.length, s[1] + p[1] / m.length], [
+      0,
+      0,
+    ]);
+  const ca = c(a), cb = c(b);
+  let sa = 0, sb = 0;
+  a.forEach((p, i) => {
+    const [x, y, u, v] = [
+      p[0] - ca[0],
+      p[1] - ca[1],
+      b[i][0] - cb[0],
+      b[i][1] - cb[1],
+    ];
+    sa += x * u + y * v;
+    sb += x * v - y * u;
+  });
+  const t = Math.atan2(sb, sa), cs = Math.cos(t), sn = Math.sin(t);
+  return Math.sqrt(
+    a.reduce((s, p, i) => {
+      const [x, y] = [p[0] - ca[0], p[1] - ca[1]];
+      return s + (cs * x - sn * y - (b[i][0] - cb[0])) ** 2 +
+        (sn * x + cs * y - (b[i][1] - cb[1])) ** 2;
+    }, 0) / a.length,
+  );
+};
+
+Deno.test("the structure's own bond table types imatinib and RDKit.js draws BindView's depiction", async () => {
+  const RDKit = await loadRDKit();
+  const ligand = buildLigand(RDKit, kit, KIT);
+  const template = RDKit.get_mol(STI_SMILES)!;
+  assertEquals(
+    ligand.smiles,
+    template.get_smiles(),
+    "same molecule as the CCD SMILES",
+  );
+  template.delete();
+  // Golden atoms by name, in bond lengths, y up; CoordGen also draws bonds of 1.
+  const ours = ligand.names.map((
+    _,
+    i,
+  ) => [ligand.depiction[2 * i], ligand.depiction[2 * i + 1]]);
+  const theirs = ligand.names.map((name) => {
+    const [, x, y] = golden.nodes[`L:${name}`];
+    return [x / golden.bond_length, -y / golden.bond_length];
+  });
+  assert(
+    rigidRms(ours, theirs) < 0.01,
+    `depiction RMS ${rigidRms(ours, theirs)}`,
+  );
+  // BindView's pose_of on this case fits at 1.81 Å; a wrong face fits worse.
+  assertAlmostEquals(fitPose(ligand.xyz, ligand.depiction).fit, 1.814, 0.005);
+});
+
+Deno.test("contacts follow BindView's distance rules against the PLIP oracle", async () => {
+  const RDKit = await loadRDKit();
+  const contacts = ligandContacts(kit, buildLigand(RDKit, kit, KIT));
+  const ours = new Set(contacts.map((c) => `${c.type}|${c.key.split(":")[1]}`));
+  const plip = new Set(
+    (await text("fixtures/interaction-morph/kit_imatinib.interactions.tsv"))
+      .trim().split("\n").slice(1).map((line) => {
+        const [type, number, name] = line.split("\t");
+        return `${type}|${name}${number}`;
+      }),
+  );
+  // Documented upstream (BindView docs/reference.md): the distance table has no
+  // water bridges, measures the Asp810 salt bridge atom to atom (4.7 Å, beyond
+  // 4.0) and prunes no hydrophobic contact, so Phe811 is one more.
+  const expected = new Set(
+    [...plip].filter((k) =>
+      k !== "saltbridge|ASP810" && !k.startsWith("water_bridge")
+    ),
+  );
+  expected.add("hydrophobic|PHE811");
+  assertEquals([...ours].sort(), [...expected].sort());
+  assertEquals(contacts.length, 18);
+});
+
+Deno.test("the morph keeps the same points from crystal to a clear diagram", async () => {
+  const RDKit = await loadRDKit();
+  for (
+    const [data, site, residues] of [[kit, KIT, 13], [ache, ACHE, 5]] as const
+  ) {
+    const morph = buildMorph(RDKit, data, site, site.comp);
+    assertEquals(morph.residues.length, residues);
+    assertEquals(morph.unplaced, []);
+    // Key 0 is the crystal: interatomic distances survive the pose rotation.
+    const p0 = positionsAt(morph, KEYS[0]);
+    const [a, b] = [morph.pointRow[0], morph.pointRow[morph.pointCount - 1]];
+    const P = data.positions;
+    const crystal = Math.hypot(
+      P[3 * a] - P[3 * b],
+      P[3 * a + 1] - P[3 * b + 1],
+      P[3 * a + 2] - P[3 * b + 2],
+    );
+    const posed = Math.hypot(
+      p0[0] - p0[3 * morph.pointCount - 3],
+      p0[1] - p0[3 * morph.pointCount - 2],
+      p0[2] - p0[3 * morph.pointCount - 1],
+    );
+    assertAlmostEquals(posed, crystal, 1e-3);
+    // Key 2 is flat, and no disc overlaps another or the ligand's atoms.
+    const p2 = positionsAt(morph, KEYS[2]);
+    const n = morph.ligand.names.length;
+    for (let i = 0; i < n; i++) assertAlmostEquals(p2[3 * i + 2], 0, 1e-6);
+    for (const r of morph.residues) {
+      for (let i = 0; i < n; i++) {
+        assert(
+          Math.hypot(p2[3 * i] - r.disc.x, p2[3 * i + 1] - r.disc.y) >
+            r.disc.radius,
+          `${r.key} on atom ${i}`,
+        );
+      }
+      for (const s of morph.residues) {
+        if (s === r) continue;
+        assert(
+          Math.hypot(r.disc.x - s.disc.x, r.disc.y - s.disc.y) >=
+            r.disc.radius + s.disc.radius,
+          `${r.key}/${s.key}`,
+        );
+      }
+    }
+  }
+});

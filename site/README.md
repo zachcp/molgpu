@@ -93,6 +93,32 @@ coordinates and bonds are retained. Coordinates are unchanged: the prediction
 was made against a holo-aligned predicted receptor and is shown here against the
 experimental receptor, not refit to it.
 
+`#experiments/interaction-morph` scrubs one set of points from a ligand pocket
+in 3D, through the pocket flattened onto the ligand's plane, to a BindView-style
+2D interaction diagram (`?pdb=1eve&t=4` picks the complex and the time). All of
+it runs in the browser from the loaded structure:
+
+- Bond orders come from the entry's own `chem_comp_bond` (`topology.links`); no
+  SMILES or other fetch. [RDKit.js](https://www.rdkit.org/) sanitizes the ligand
+  and draws it with CoordGen. It is loaded from its pinned jsDelivr build and
+  both files are checked against their SHA-384, so the page and its tests need
+  network.
+- Contacts port the distance rules of
+  [BindView](https://github.com/jakob-steuer/bindview)'s `ligand_contacts` (MIT;
+  thresholds are PLIP's published defaults). No hydrogens, angles or water
+  bridges.
+- The view ports BindView's `pose_of`; residues are discs seated by a small
+  deterministic placer that keeps each on the side it occupies in 3D.
+- `@use-gpu/plot` draws sticks, contacts, discs and labels from one
+  `@molgpu/timeline` curve; Molgpu's `Cartoon` gives context and fades out. Plot
+  0.21.0 parses `dash` but does not draw it, so dashes are cut on the CPU.
+
+1T46 (c-Kit with imatinib) is BindView's reference case; its golden graph and
+PLIP table are test-only oracles in `test/fixtures/interaction-morph/` (see the
+NOTICE there). 1EVE (acetylcholinesterase with donepezil) is not in BindView's
+data. Both `assets/interaction-morph/*.bcif` are from <https://models.rcsb.org/>
+(PDB archive data, CC0, downloaded 2026-12-03).
+
 `#experiments/pluck` treats a protein's Cα trace as an illustrative string. Its
 protein picker reuses the gallery's local crambin, P450, inhibitor-complex and
 bacteriorhodopsin structures. Switching proteins resets the wave, residue list

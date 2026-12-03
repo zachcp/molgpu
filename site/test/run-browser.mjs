@@ -2272,3 +2272,78 @@ Deno.test("ligand pose inspector compares 8EYE in WebGPU", async () => {
     await server.close();
   }
 });
+
+Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async () => {
+  const root = fromFileUrl(new URL("../", import.meta.url));
+  const server = await createServer({
+    root,
+    configFile: `${root}vite.config.mjs`,
+    server: { host: "127.0.0.1", port: 5192, strictPort: true },
+  });
+  let browser;
+  try {
+    await server.listen();
+    browser = await chromium.launch({
+      channel: "chrome",
+      args: webgpuBrowserArgs,
+    });
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 860 },
+    });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    // RDKit.js comes from its pinned CDN build: this test needs network.
+    await page.goto("http://127.0.0.1:5192/#experiments/interaction-morph");
+    const viewport = page.locator("#interaction-morph-viewport");
+    const canvas = page.locator(
+      '#interaction-morph-viewport[data-webgpu="ready"] canvas',
+    );
+    await canvas.waitFor({ timeout: 90_000 });
+    const contacts = page.getByRole("group", { name: "Contacts", exact: true })
+      .getByRole("button");
+    assertEquals(await contacts.count(), 18);
+    // The contact rules on 1T46, checked independently against the PLIP
+    // oracle in interaction-morph.test.ts; here only that the page shows them.
+    assertEquals(
+      await page.getByRole("button", {
+        name: "Thr670, Hydrogen bond, 2.95 Å",
+        exact: true,
+      }).count(),
+      1,
+    );
+    const slider = page.getByRole("slider", { name: "Morph time" });
+    const original = await canvas.elementHandle();
+    for (const seconds of [4, 2, 0, 4]) {
+      await slider.fill(String(seconds * 1000));
+      await page.waitForFunction(
+        (t) =>
+          document.querySelector("#interaction-morph-viewport")?.dataset
+            .time === t,
+        seconds.toFixed(3),
+      );
+    }
+    await page.getByRole("button", { name: /Thr670, Hydrogen bond/ }).click();
+    await page.getByRole("button", { name: /donepezil/ }).click();
+    await page.waitForFunction(() =>
+      document.querySelector(".morph")?.parentElement?.dataset.complex ===
+        "1eve"
+    );
+    assertEquals(await contacts.count(), 9);
+    assert(
+      await canvas.evaluate((now, before) => now === before, original),
+      "switching complexes keeps the canvas",
+    );
+    assertEquals(await viewport.getAttribute("data-time"), "4.000");
+    await page.getByRole("main").getByRole("link", { name: "Experiments" })
+      .click();
+    await page.getByRole("link", { name: "Interaction morph" }).waitFor();
+    assertEquals(await page.locator("#interaction-morph-viewport").count(), 0);
+    assertEquals(errors, [], "no page or uncaptured WebGPU errors");
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});
