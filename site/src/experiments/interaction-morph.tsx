@@ -198,6 +198,10 @@ const circle = (
     const a = from + (to - from) * k / steps;
     return [x + r * Math.cos(a), y + r * Math.sin(a), z] as P3;
   });
+// Discs, their selection ring and hydrophobic arcs share one plane: under
+// perspective, a ring nearer the camera drifts off its disc away from the
+// view's centre. Plot layers draw in order in the diagram, not by depth.
+const DISC_Z = -0.45;
 const withAlpha = (c: RGBA, a: number): RGBA => [c[0], c[1], c[2], c[3] * a];
 
 /** Everything @use-gpu/plot draws at `time`, from one sample of the curve. */
@@ -260,7 +264,7 @@ function frame(morph: Morph, time: number, selected: string | null) {
       if (c.type === "hydrophobic") {
         const d = r.disc, a = Math.atan2(lig[1] - d.y, lig[0] - d.x);
         lashes.push(
-          circle(d.x, d.y, -0.2, d.radius + 0.28, a - 0.7, a + 0.7, 10),
+          circle(d.x, d.y, DISC_Z, d.radius + 0.28, a - 0.7, a + 0.7, 10),
         );
       }
     }
@@ -321,7 +325,7 @@ const Scene: LC<
   const discs = new Map<ResidueClass, P3[][]>();
   for (const r of morph.residues) {
     const list = discs.get(r.kind) ?? [];
-    list.push(circle(r.disc.x, r.disc.y, -0.45, r.disc.radius));
+    list.push(circle(r.disc.x, r.disc.y, DISC_Z, r.disc.radius));
     discs.set(r.kind, list);
   }
   const chosen = morph.residues.find((r) => r.key === selected);
@@ -363,7 +367,7 @@ const Scene: LC<
                 circle(
                   chosen.disc.x,
                   chosen.disc.y,
-                  -0.3,
+                  DISC_Z,
                   chosen.disc.radius + 0.12,
                 ),
               ]}
