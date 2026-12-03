@@ -2301,6 +2301,13 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
     });
     // RDKit.js comes from its pinned CDN build: this test needs network.
     await page.goto("http://127.0.0.1:5192/#experiments/interaction-morph");
+    await page.evaluate(async () => {
+      const { pageDevice } = await import("/src/demos/viewer.tsx");
+      globalThis.morphGpuErrors = [];
+      (await pageDevice()).addEventListener("uncapturederror", (event) => {
+        globalThis.morphGpuErrors.push(event.error.message);
+      });
+    });
     const viewport = page.locator("#interaction-morph-viewport");
     const canvas = page.locator(
       '#interaction-morph-viewport[data-webgpu="ready"] canvas',
@@ -2423,6 +2430,11 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
         "2vll"
     );
     assertEquals(await contacts.count(), 32);
+    assertStringIncludes(
+      await page.getByRole("button", { name: /Lys146, Salt bridge/ })
+        .innerText(),
+      "Leu9 OXT",
+    );
     assertEquals(
       await page.getByRole("button", {
         name: "Tyr7, Hydrogen bond, 2.90 Å",
@@ -2443,7 +2455,8 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
       .click();
     await page.getByRole("link", { name: "Interaction morph" }).waitFor();
     assertEquals(await page.locator("#interaction-morph-viewport").count(), 0);
-    assertEquals(errors, [], "no page or uncaptured WebGPU errors");
+    assertEquals(errors, [], "no unexpected page or console errors");
+    assertEquals(await page.evaluate(() => globalThis.morphGpuErrors), []);
   } finally {
     await browser?.close();
     await server.close();
