@@ -25,9 +25,10 @@ import {
   Pass,
 } from "@use-gpu/workbench";
 import { OrbitControls } from "@use-gpu/interact";
-import { Label, Line, Plot, Point, Polygon } from "@use-gpu/plot";
-import { where } from "@molgpu/select";
+import { Label, Line, Plot, Point, Polygon, ScissorPlane } from "@use-gpu/plot";
+import { protein } from "@molgpu/select";
 import { Cartoon, Structure } from "@molgpu/viewer";
+import { sample } from "@molgpu/timeline";
 import kitUrl from "../../assets/interaction-morph/1t46.bcif?url";
 import acheUrl from "../../assets/interaction-morph/1eve.bcif?url";
 import fontUrl from "../../assets/font.ttf?url";
@@ -36,9 +37,9 @@ import { SharedWebGPU } from "../demos/viewer.tsx";
 import type { Experiment } from "../pages/experiments.tsx";
 import { loadRDKit, RDKIT_VERSION } from "./interaction-morph/rdkit.ts";
 import {
+  BEAT,
   buildMorph,
   fade,
-  KEYS,
   type Morph,
   positionsAt,
   type ResidueClass,
@@ -62,7 +63,8 @@ const COMPLEXES = {
 type ComplexId = keyof typeof COMPLEXES;
 
 const FONTS = [{ family: "sans", style: "normal", weight: 400, src: fontUrl }];
-const END = KEYS[2];
+const END = BEAT.diagram;
+const PROTEIN = protein();
 
 type RGBA = [number, number, number, number];
 const ELEMENT: Record<string, RGBA> = {
@@ -179,8 +181,8 @@ function frame(morph: Morph, time: number, selected: string | null) {
     ): k is number => k !== undefined);
     return pts.length ? mean(pts.map(at)) : at(i);
   };
-  const diagram = fade(time, KEYS[1] + 0.6, END); // 2D marks fade in
-  const sticks = 1 - fade(time, KEYS[1] + 0.3, END - 0.4); // residue sticks fade out
+  const diagram = fade(time, BEAT.flat + 0.6, END); // 2D marks fade in
+  const sticks = 1 - fade(time, BEAT.flat + 0.3, END - 0.4); // residue sticks fade out
 
   // Double bonds: a second, shorter line on the inside, as a 2D drawing has.
   const doubles: P3[][] = [];
@@ -270,13 +272,16 @@ function frame(morph: Morph, time: number, selected: string | null) {
     })),
     diagram,
     sticks,
-    cartoon: 1 - fade(time, 0.4, KEYS[1]),
-    flatten: fade(time, KEYS[0], KEYS[1]),
+    // The protein stays whole while the camera closes in, then fades away.
+    cartoon: 1 - fade(time, BEAT.pocket + 0.2, BEAT.isolated),
+    labels: fade(time, BEAT.pocket - 1, BEAT.pocket),
   };
 }
 
-const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
-  { morph, time, selected },
+const Scene: LC<
+  { morph: Morph; time: number; selected: string | null; cut: number }
+> = (
+  { morph, time, selected, cut },
 ) => {
   const f = useMemo(() => frame(morph, time, selected), [
     morph,
@@ -290,40 +295,23 @@ const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
     discs.set(r.kind, list);
   }
   const chosen = morph.residues.find((r) => r.key === selected);
-  const behind = useMemo(() => {
-    // Cut the protein open behind the ligand: residues whose Cα is not deeper
-    // than the ligand's deepest atom would hide a buried ligand (1EVE's gorge).
-    const { atoms, residues } = morph.data.topology;
-    const P = morph.data.positions;
-    let deepest = Infinity;
-    for (const row of morph.ligand.rows) {
-      deepest = Math.min(deepest, P[3 * row + 2]);
-    }
-    const keep = new Set<number>();
-    for (let i = 0; i < atoms.count; i++) {
-      const r = atoms.residue[i];
-      if (
-        atoms.name[i] === "CA" && residues.polymer[r] === "protein" &&
-        P[3 * i + 2] < deepest - 1
-      ) keep.add(r);
-    }
-    return where(
-      "atom",
-      `morph:behind:${morph.name}`,
-      (_, atom) => keep.has(atoms.residue[atom]),
-      ["topology"],
-    );
-  }, [morph]);
+  // While the protein is drawn, the pocket sits inside it: test depth so the
+  // surrounding chain hides what it covers. Once it has faded, draw in order.
+  const depth = f.cartoon > 0.02;
   return [
     f.cartoon > 0.02
       ? (
-        <Structure data={morph.data}>
-          <Cartoon
-            select={behind}
-            color={[0.3, 0.4, 0.53, 1]}
-            opacity={f.cartoon}
-          />
-        </Structure>
+        // use.gpu's scissor plane cuts the protein in front of the pocket:
+        // keep depth (towards the reader) ≤ cut.
+        <ScissorPlane normal={[0, 0, -1]} offset={cut}>
+          <Structure data={morph.data}>
+            <Cartoon
+              select={PROTEIN}
+              color={[0.3, 0.4, 0.53, 1]}
+              opacity={f.cartoon}
+            />
+          </Structure>
+        </ScissorPlane>
       )
       : null,
     <FontLoader fonts={FONTS}>
@@ -340,7 +328,7 @@ const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
         {chosen && f.diagram > 0.02
           ? (
             <Line
-              depthTest={false}
+              depthTest={depth}
               positions={[
                 circle(
                   chosen.disc.x,
@@ -358,7 +346,7 @@ const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
         {f.lashes.length && f.diagram > 0.02
           ? (
             <Line
-              depthTest={false}
+              depthTest={depth}
               positions={f.lashes}
               color={withAlpha(CONTACT_STYLE.hydrophobic.color, f.diagram)}
               width={3}
@@ -368,7 +356,7 @@ const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
         {f.sticks > 0.02
           ? (
             <Line
-              depthTest={false}
+              depthTest={depth}
               positions={f.residueBonds}
               color={withAlpha(RESIDUE_BOND, f.sticks)}
               width={3.5}
@@ -378,7 +366,7 @@ const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
         {f.sticks > 0.02 && f.selectedBonds.length
           ? (
             <Line
-              depthTest={false}
+              depthTest={depth}
               positions={f.selectedBonds}
               color={[1, 1, 1, f.sticks]}
               width={5}
@@ -386,7 +374,7 @@ const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
           )
           : null}
         <Line
-          depthTest={false}
+          depthTest={depth}
           positions={f.ligandBonds}
           color={LIGAND_BOND}
           width={4}
@@ -394,7 +382,7 @@ const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
         {f.diagram > 0.02
           ? (
             <Line
-              depthTest={false}
+              depthTest={depth}
               positions={f.doubles}
               color={withAlpha(LIGAND_BOND, f.diagram)}
               width={3}
@@ -404,7 +392,7 @@ const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
         {f.diagram < 0.98
           ? (
             <Point
-              depthTest={false}
+              depthTest={depth}
               positions={f.heteroPositions}
               colors={f.heteroColors}
               size={9}
@@ -423,7 +411,7 @@ const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
                   positions={segments}
                   color={withAlpha(style.color, faint)}
                   width={2}
-                  depthTest={false}
+                  depthTest={depth}
                   zBias={4}
                 />
               )
@@ -434,7 +422,7 @@ const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
                   positions={wide}
                   color={style.color}
                   width={4}
-                  depthTest={false}
+                  depthTest={depth}
                   zBias={4}
                 />
               )
@@ -448,7 +436,7 @@ const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
               color={[1, 0.85, 0.4, 1]}
               size={7}
               shape="circle"
-              depthTest={false}
+              depthTest={depth}
             />
           )
           : null}
@@ -468,7 +456,7 @@ const Scene: LC<{ morph: Morph; time: number; selected: string | null }> = (
         <Label
           positions={f.residueLabels.map((l) => l.at)}
           labels={f.residueLabels.map((l) => l.text)}
-          color={[0.92, 0.95, 1, 1]}
+          color={[0.92, 0.95, 1, f.labels]}
           size={13}
           depthTest={false}
           zBias={10}
@@ -517,24 +505,24 @@ const Stage: LC<{ initial: ViewState; bus: EventTarget; host: HTMLElement }> = (
     host.dataset.time = state.time.toFixed(3);
   }, [state.time]);
   const { morph, time, selected, view } = state;
-  const radius = useMemo(() => {
-    const k = morph.keys[2];
-    let r = 0;
-    for (let i = 0; i < k.length; i += 3) {
-      r = Math.max(r, Math.hypot(k[i], k[i + 1]));
-    }
-    return 1.45 * (r + 2);
-  }, [morph]);
+  // Radius and target from the timeline: the whole protein, then the pocket.
+  const [radius, tx, ty, tz, cut] = sample(morph.camera, time) as number[];
+  const target = [tx, ty, tz];
   return use(OrbitControls, {
     // A tiny bearing change reseeds upstream's state: "Face" restores the front view.
     bearing: view * 1e-6,
     pitch: 0,
-    radius,
-    target: [0, 0, 0],
-    minRadius: radius * 0.3,
-    maxRadius: radius * 3,
-    render: (r: number, bearing: number, pitch: number, target: number[]) => (
-      <OrbitCamera radius={r} bearing={bearing} pitch={pitch} target={target}>
+    // The user's zoom is a factor on the story's radius.
+    radius: 1,
+    minRadius: 0.25,
+    maxRadius: 4,
+    render: (zoom: number, bearing: number, pitch: number) => (
+      <OrbitCamera
+        radius={radius * zoom}
+        bearing={bearing}
+        pitch={pitch}
+        target={target}
+      >
         <Pass lights>
           <AmbientLight color={[0.75, 0.8, 0.9]} intensity={0.6} />
           <DirectionalLight
@@ -542,7 +530,7 @@ const Stage: LC<{ initial: ViewState; bus: EventTarget; host: HTMLElement }> = (
             color={[1, 0.96, 0.9]}
             intensity={1.4}
           />
-          <Scene morph={morph} time={time} selected={selected} />
+          <Scene morph={morph} time={time} selected={selected} cut={cut} />
         </Pass>
       </OrbitCamera>
     ),
@@ -552,7 +540,7 @@ const Stage: LC<{ initial: ViewState; bus: EventTarget; host: HTMLElement }> = (
 export const experiment: Experiment = {
   title: "Interaction morph",
   summary:
-    "A ligand pocket in 3D flattens into a 2D interaction diagram, the same atoms and contacts throughout. Imatinib in c-Kit and donepezil in acetylcholinesterase.",
+    "From the whole protein in 3D, into the ligand's pocket, then flattened into a 2D interaction diagram, the same atoms and contacts throughout. Imatinib in c-Kit and donepezil in acetylcholinesterase.",
   mount(host, params) {
     let live = true;
     let fiber: ReturnType<typeof render> | null = null;
@@ -600,9 +588,11 @@ export const experiment: Experiment = {
     }
         </div>
         <div class="morph-toolbar" role="group" aria-label="Morph">
-          <button type="button" data-key="0">3D</button>
-          <button type="button" data-key="1">Flatten</button>
-          <button type="button" data-key="2">Diagram</button>
+          <button type="button" data-beat="context">Protein</button>
+          <button type="button" data-beat="pocket">Pocket</button>
+          <button type="button" data-beat="isolated">Ligand</button>
+          <button type="button" data-beat="flat">Flatten</button>
+          <button type="button" data-beat="diagram">Diagram</button>
           <button type="button" data-play aria-pressed="false">Play</button>
           <input type="range" min="0" max="${END * 1000}" step="10" value="${
       startTime * 1000
@@ -617,7 +607,7 @@ export const experiment: Experiment = {
         })"></span>${s.name}</span>`
       ).join("")
     }</div>
-        <p class="morph-hint">Scrub or play from 3D to the diagram · drag to orbit, scroll to zoom · Face restores the diagram's view.</p>
+        <p class="morph-hint">Scrub or play from the whole protein to the diagram · drag to orbit, scroll to zoom · Face restores the diagram's view.</p>
       </div>
       <div class="morph-side">
         <h2>Contacts</h2>
@@ -648,12 +638,14 @@ export const experiment: Experiment = {
       stop();
       send({ time: Number(slider.value) / 1000 });
     };
-    host.querySelectorAll<HTMLButtonElement>("[data-key]").forEach((button) => {
-      button.onclick = () => {
-        stop();
-        setTime(KEYS[Number(button.dataset.key) as 0 | 1 | 2]);
-      };
-    });
+    host.querySelectorAll<HTMLButtonElement>("[data-beat]").forEach(
+      (button) => {
+        button.onclick = () => {
+          stop();
+          setTime(BEAT[button.dataset.beat as keyof typeof BEAT]);
+        };
+      },
+    );
     play.onclick = () => {
       if (playing) return stop();
       play.setAttribute("aria-pressed", "true");

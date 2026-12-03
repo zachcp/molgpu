@@ -2316,7 +2316,7 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
     );
     const slider = page.getByRole("slider", { name: "Morph time" });
     const original = await canvas.elementHandle();
-    for (const seconds of [4, 2, 0, 4]) {
+    for (const seconds of [8, 4, 0, 8]) {
       await slider.fill(String(seconds * 1000));
       await page.waitForFunction(
         (t) =>
@@ -2336,7 +2336,7 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
       await canvas.evaluate((now, before) => now === before, original),
       "switching complexes keeps the canvas",
     );
-    assertEquals(await viewport.getAttribute("data-time"), "4.000");
+    assertEquals(await viewport.getAttribute("data-time"), "8.000");
     await page.getByRole("main").getByRole("link", { name: "Experiments" })
       .click();
     await page.getByRole("link", { name: "Interaction morph" }).waitFor();

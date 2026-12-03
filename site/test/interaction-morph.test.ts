@@ -8,8 +8,8 @@ import { buildLigand } from "../src/experiments/interaction-morph/ligand.ts";
 import { ligandContacts } from "../src/experiments/interaction-morph/contacts.ts";
 import { fitPose } from "../src/experiments/interaction-morph/layout.ts";
 import {
+  BEAT,
   buildMorph,
-  KEYS,
   positionsAt,
 } from "../src/experiments/interaction-morph/morph.ts";
 
@@ -120,7 +120,7 @@ Deno.test("the morph keeps the same points from crystal to a clear diagram", asy
     assertEquals(morph.residues.length, residues);
     assertEquals(morph.unplaced, []);
     // Key 0 is the crystal: interatomic distances survive the pose rotation.
-    const p0 = positionsAt(morph, KEYS[0]);
+    const p0 = positionsAt(morph, BEAT.context);
     const [a, b] = [morph.pointRow[0], morph.pointRow[morph.pointCount - 1]];
     const P = data.positions;
     const crystal = Math.hypot(
@@ -135,7 +135,7 @@ Deno.test("the morph keeps the same points from crystal to a clear diagram", asy
     );
     assertAlmostEquals(posed, crystal, 1e-3);
     // Key 2 is flat, and no disc overlaps another or the ligand's atoms.
-    const p2 = positionsAt(morph, KEYS[2]);
+    const p2 = positionsAt(morph, BEAT.diagram);
     const n = morph.ligand.names.length;
     for (let i = 0; i < n; i++) assertAlmostEquals(p2[3 * i + 2], 0, 1e-6);
     for (const r of morph.residues) {

@@ -6,7 +6,12 @@
  * is renderer-free; the experiment samples it with a scrubbable time.
  */
 import { activeAtoms, type StructureData, withPositions } from "@molgpu/table";
-import { createCurve, type Curve, sample } from "@molgpu/timeline";
+import {
+  createCurve,
+  createTimeline,
+  type Curve,
+  sample,
+} from "@molgpu/timeline";
 import type { RDKitModule } from "./rdkit.ts";
 import { buildLigand, type Ligand, type LigandSite } from "./ligand.ts";
 import { type Contact, ligandContacts } from "./contacts.ts";
@@ -20,8 +25,21 @@ import {
   toPose,
 } from "./layout.ts";
 
-/** Seconds of each keyframe: crystal, flattened, diagram. */
-export const KEYS = [0, 2, 4] as const;
+/**
+ * The story, in seconds: the whole protein, the camera closed in on the
+ * ligand's pocket, the pocket alone (the rest of the protein faded), the
+ * pocket flattened onto the ligand plane, and the 2D diagram.
+ */
+export const STORY = createTimeline([
+  { name: "context", time: 0 },
+  { name: "pocket", time: 2.5 },
+  { name: "isolated", time: 4 },
+  { name: "flat", time: 6 },
+  { name: "diagram", time: 8 },
+]);
+export const BEAT = Object.fromEntries(
+  STORY.beats.map(({ name, time }) => [name, time]),
+) as Record<"context" | "pocket" | "isolated" | "flat" | "diagram", number>;
 
 export type ResidueClass =
   | "hydrophobic"
@@ -80,6 +98,11 @@ export interface Morph {
   readonly pointOf: ReadonlyMap<number, number>;
   readonly keys: readonly Float32Array[];
   readonly curve: Curve<readonly number[]>;
+  /**
+   * Orbit radius (Å), target (pose frame) and the front cut of the protein
+   * (keep depth ≤ cut): the whole protein, the pocket, then the diagram.
+   */
+  readonly camera: Curve<readonly number[]>;
   /** Contacts the layout could not seat a disc for (none expected). */
   readonly unplaced: readonly string[];
 }
@@ -190,13 +213,53 @@ export function buildMorph(
   for (const r of residues) {
     for (const i of r.points) keys[2].set([r.disc.x, r.disc.y, -0.4], 3 * i);
   }
+  // Atoms stay where the crystal has them until the context has gone.
   const curve = createCurve(
-    keys.map((value, k) => ({
-      time: KEYS[k],
-      value: Array.from(value),
+    [BEAT.context, BEAT.isolated, BEAT.flat, BEAT.diagram].map((time, k) => ({
+      time,
+      value: Array.from(keys[Math.max(0, k - 1)]),
       ease: "cosine" as const,
     })),
   );
+  // Frame the whole protein (its Cα atoms), then close in on the pocket.
+  const lo = [Infinity, Infinity, Infinity],
+    hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < atoms.count; i++) {
+    if (atoms.name[i] !== "CA") continue;
+    for (let k = 0; k < 3; k++) {
+      lo[k] = Math.min(lo[k], rotated[3 * i + k]);
+      hi[k] = Math.max(hi[k], rotated[3 * i + k]);
+    }
+  }
+  const centre = lo.map((v, k) => (v + hi[k]) / 2);
+  const whole = 0.95 * Math.max(...hi.map((v, k) => v - lo[k]));
+  const reach = (k: Float32Array) => {
+    let r = 0;
+    for (let i = 0; i < k.length; i += 3) {
+      r = Math.max(r, Math.hypot(k[i], k[i + 1]));
+    }
+    return r;
+  };
+  const pocket = 1.7 * (reach(keys[0]) + 2);
+  const diagram = 1.45 * (reach(keys[2]) + 2);
+  // The front cut sweeps in from the protein's surface to just in front of
+  // the pocket, so the chain behind and around it stays whole.
+  let front = -Infinity;
+  for (let i = 2; i < keys[0].length; i += 3) {
+    front = Math.max(front, keys[0][i]);
+  }
+  const open = hi[2] + 3, cut = front + 2.5;
+  const camera = createCurve([
+    {
+      time: BEAT.context,
+      value: [whole, centre[0], centre[1], 0, open],
+      ease: "cosine" as const,
+    },
+    { time: BEAT.pocket, value: [pocket, 0, 0, 0, cut] },
+    { time: BEAT.flat, value: [pocket, 0, 0, 0, cut], ease: "cosine" as const },
+    { time: BEAT.diagram, value: [diagram, 0, 0, 0, cut] },
+  ]);
+
   return {
     name,
     ligand,
@@ -212,6 +275,7 @@ export function buildMorph(
     pointOf,
     keys,
     curve,
+    camera,
     unplaced: placed.filter((p) => p.unplaced).map((p) => p.key),
   };
 }
