@@ -4,6 +4,7 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { structureFromBcif } from "@molgpu/io";
 import { loadRDKit } from "../src/experiments/interaction-morph/rdkit.ts";
+import { buildInterfaceMorph } from "../src/experiments/interaction-morph/interface.ts";
 import { buildLigand } from "../src/experiments/interaction-morph/ligand.ts";
 import { ligandContacts } from "../src/experiments/interaction-morph/contacts.ts";
 import { fitPose } from "../src/experiments/interaction-morph/layout.ts";
@@ -177,4 +178,62 @@ Deno.test("the morph keeps the same points from crystal to a clear diagram", asy
       }
     }
   }
+});
+
+Deno.test("antibody contacts find D1.3's published hydrogen bonds and settle into facing strips", async () => {
+  const data = await structureFromBcif(
+    await read("../assets/interaction-morph/1vfb.bcif"),
+  );
+  const site = { antibody: { A: "L", B: "H" }, antigen: ["C"] };
+  const morph = buildInterfaceMorph(data, site, "1VFB");
+  const pairs = new Set(
+    morph.contacts.filter((c) => c.type === "hbond").map((c) =>
+      `${c.label}|${c.partner!.label}`
+    ),
+  );
+  // Amit et al., Science 233:747 (1986), Table 3, from the Fab complex. Three
+  // more it lists (H Thr30, H Gly31 to Lys116; H Arg99 to Gly22) are not
+  // within 3.5 Å in this Fv structure and are not asserted.
+  for (
+    const pair of [
+      "His30 L|Leu129",
+      "Tyr50 L|Asp18",
+      "Phe91 L|Gln121",
+      "Gly53 H|Gly117",
+      "Asp100 H|Asn27",
+      "Asp100 H|Ser24",
+      "Tyr101 H|Val120",
+      "Tyr101 H|Gln121",
+      "Tyr101 H|Asp119",
+    ]
+  ) assert(pairs.has(pair), pair);
+  // The antibody above, the antigen below, no disc on another.
+  const paratope = new Set(morph.contacts.map((c) => c.key));
+  for (const r of morph.residues) {
+    assert(paratope.has(r.key) ? r.disc.y > 0 : r.disc.y < 0, r.key);
+    for (const s of morph.residues) {
+      if (s === r) continue;
+      assert(
+        Math.hypot(r.disc.x - s.disc.x, r.disc.y - s.disc.y) >=
+          r.disc.radius + s.disc.radius,
+        `${r.key}/${s.key}`,
+      );
+    }
+  }
+  // Every point starts at its crystal position in the interface frame.
+  const p0 = positionsAt(morph, BEAT.context);
+  const P = data.positions, rows = morph.pointRow, last = morph.pointCount - 1;
+  assertAlmostEquals(
+    Math.hypot(
+      p0[0] - p0[3 * last],
+      p0[1] - p0[3 * last + 1],
+      p0[2] - p0[3 * last + 2],
+    ),
+    Math.hypot(
+      P[3 * rows[0]] - P[3 * rows[last]],
+      P[3 * rows[0] + 1] - P[3 * rows[last] + 1],
+      P[3 * rows[0] + 2] - P[3 * rows[last] + 2],
+    ),
+    1e-3,
+  );
 });

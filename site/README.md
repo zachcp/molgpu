@@ -123,6 +123,16 @@ receptor with carazolol); those have no oracle. All
 `assets/interaction-morph/*.bcif` are from <https://models.rcsb.org/> (PDB
 archive data, CC0, downloaded 2026-12-03).
 
+1VFB (the D1.3 antibody Fv with hen lysozyme) runs the same story on an
+antibody–antigen interface, with no ligand and no RDKit.js. Contacts apply the
+same distance rules residue to residue. The view is turned so the antibody sits
+above the antigen, and the diagram is DIMPLOT-style: paratope residues on a
+strip above, epitope residues below, each in its 3D order across the interface
+(two staggered rows when a side has more than six). The antibody chains (L, H)
+are named in the complex list, because Molgpu's tables do not carry entity
+names. The hydrogen bonds in Amit et al., Science 233:747 (1986), Table 3, are a
+test oracle.
+
 `#experiments/pluck` treats a protein's Cα trace as an illustrative string. Its
 protein picker reuses the gallery's local crambin, P450, inhibitor-complex and
 bacteriorhodopsin structures. Switching proteins resets the wave, residue list

@@ -44,6 +44,13 @@ export interface Contact {
   readonly ligand: readonly number[];
   /** Å, as measured in the structure. */
   readonly distance: number;
+  /** For a protein–protein contact, the residue on the other side. */
+  readonly partner?: {
+    readonly residue: number;
+    readonly key: string;
+    readonly label: string;
+    readonly rows: readonly number[];
+  };
 }
 
 const AMINO = new Set(
@@ -481,5 +488,187 @@ export function ligandContacts(data: StructureData, lig: Ligand): Contact[] {
   return named.sort((a, b) =>
     ORDER[a.type] - ORDER[b.type] || a.residue - b.residue ||
     a.ligand[0] - b.ligand[0]
+  );
+}
+
+/**
+ * Every contact across a protein–protein interface, by the same distance rules
+ * as `ligandContacts` applied residue to residue: salt bridges, N/O hydrogen
+ * bonds (backbone and side-chain donors), ring stacking, cation–π and the
+ * closest greasy carbon pair. `residue`, `key`, `label` and `protein` are the
+ * first side's (the antibody's); `partner` is the second side's. `ligand` is
+ * left empty for the caller to fill. `tags` names a chain in labels, such as
+ * `{ A: "L", B: "H" }`.
+ */
+export function interfaceContacts(
+  data: StructureData,
+  first: readonly string[],
+  second: readonly string[],
+  tags: Readonly<Record<string, string>> = {},
+): Contact[] {
+  const { atoms, residues, chains } = data.topology;
+  const P = data.positions;
+  const at = (row: number): V3 => [P[3 * row], P[3 * row + 1], P[3 * row + 2]];
+  const sides = [new Map<number, number[]>(), new Map<number, number[]>()];
+  const byResidue = new Map<number, number[]>();
+  for (const row of activeAtoms(data)) {
+    if (atoms.element[row] <= 1) continue;
+    const r = atoms.residue[row];
+    const list = byResidue.get(r);
+    if (list) list.push(row);
+    else byResidue.set(r, [row]);
+    if (!AMINO.has(residues.comp[r])) continue;
+    const id = chains.authId[residues.chain[r]];
+    const side = first.includes(id) ? 0 : second.includes(id) ? 1 : -1;
+    if (side >= 0) sides[side].set(r, byResidue.get(r)!);
+  }
+  const who = (r: number) => {
+    const id = chains.authId[residues.chain[r]];
+    const name = residues.comp[r];
+    return {
+      residue: r,
+      key: `${id}:${name}${residues.authSeq[r]}${residues.insertionCode[r]}`,
+      label: `${label(name, residues.authSeq[r], residues.insertionCode[r])}${
+        tags[id] ? ` ${tags[id]}` : ""
+      }`,
+    };
+  };
+  const polarNear = (r: number) =>
+    [r - 1, r, r + 1].flatMap((q) => byResidue.get(q) ?? [])
+      .filter((row) => atoms.element[row] === 7 || atoms.element[row] === 8)
+      .map(at);
+  const greasy = (r: number, heavy: number[]) => {
+    const polar = polarNear(r);
+    return heavy.filter((row) =>
+      atoms.element[row] === 6 &&
+      !polar.some((q) => norm(sub(q, at(row))) < 1.7)
+    );
+  };
+  const typed = (r: number, heavy: number[]) => {
+    const name = residues.comp[r];
+    const byName = new Map(heavy.map((row) => [atoms.name[row], row]));
+    const ends = (table: Record<string, readonly string[]>) =>
+      (table[name] ?? []).map((a) => byName.get(a))
+        .filter((row): row is number => row !== undefined);
+    const groups: { sign: number; ends: number[] }[] = [];
+    if (ends(POSITIVE).length) groups.push({ sign: 1, ends: ends(POSITIVE) });
+    if (ends(NEGATIVE).length) groups.push({ sign: -1, ends: ends(NEGATIVE) });
+    const rings = (RINGS[name] ?? [])
+      .filter((ring) => ring.every((a) => byName.has(a)))
+      .map((ring) => {
+        const rows = ring.map((a) => byName.get(a)!);
+        return { rows, ...ringPlane(rows.map(at)) };
+      });
+    const donor = (row: number) =>
+      (atoms.name[row] === "N" && name !== "PRO") ||
+      (DONORS[name] ?? []).includes(atoms.name[row]);
+    const acceptor = (row: number) =>
+      atoms.element[row] === 8 ||
+      (ACCEPTOR_N[name] ?? []).includes(atoms.name[row]);
+    return { groups, rings, donor, acceptor, greasy: greasy(r, heavy) };
+  };
+  const alpha = (heavy: number[]) =>
+    at(heavy.find((row) => atoms.name[row] === "CA") ?? heavy[0]);
+
+  const out: Contact[] = [];
+  for (const [r, mine] of sides[0]) {
+    const ca = alpha(mine);
+    for (const [q, theirs] of sides[1]) {
+      if (norm(sub(ca, alpha(theirs))) > 22) continue;
+      const dist = mine.map((a) => theirs.map((b) => norm(sub(at(a), at(b)))));
+      if (Math.min(...dist.flat()) > REACH) continue;
+      const A = typed(r, mine), B = typed(q, theirs);
+      const partner = { ...who(q), rows: [] as number[] };
+      const push = (
+        type: ContactType,
+        protein: number[],
+        rows: number[],
+        distance: number,
+      ) =>
+        out.push({
+          type,
+          ...who(r),
+          protein,
+          ligand: [],
+          distance,
+          partner: { ...partner, rows },
+        });
+      const d = (a: number, b: number) => norm(sub(at(a), at(b)));
+      const salted = new Set<string>();
+      for (const g of A.groups) {
+        for (const h of B.groups) {
+          if (g.sign * h.sign >= 0) continue;
+          const best = Math.min(
+            ...g.ends.flatMap((a) => h.ends.map((b) => d(a, b))),
+          );
+          if (best > SALT) continue;
+          for (const a of g.ends) {
+            for (const b of h.ends) salted.add(`${a}:${b}`);
+          }
+          push("saltbridge", g.ends, h.ends, best);
+        }
+      }
+      mine.forEach((a, i) => {
+        if (![7, 8].includes(atoms.element[a])) return;
+        theirs.forEach((b, j) => {
+          if (
+            ![7, 8].includes(atoms.element[b]) || dist[i][j] > HBOND ||
+            salted.has(`${a}:${b}`)
+          ) return;
+          if (
+            (A.donor(a) && B.acceptor(b)) || (B.donor(b) && A.acceptor(a))
+          ) push("hbond", [a], [b], dist[i][j]);
+        });
+      });
+      for (const x of A.rings) {
+        for (const y of B.rings) {
+          const apart = norm(sub(x.centre, y.centre));
+          const t = tilt(x.normal, y.normal);
+          const off = Math.min(
+            offAxis(x.centre, y.centre, y.normal),
+            offAxis(y.centre, x.centre, x.normal),
+          );
+          if (
+            apart <= STACK && off <= OFF_AXIS &&
+            (t <= STACK_ANGLE || t >= 90 - STACK_ANGLE)
+          ) push("pi_stacking", x.rows, y.rows, apart);
+        }
+      }
+      for (
+        const [cations, rings, flip] of [
+          [A.groups, B.rings, false],
+          [B.groups, A.rings, true],
+        ] as const
+      ) {
+        for (const g of cations) {
+          if (g.sign < 0) continue;
+          const c = mean(g.ends.map(at));
+          for (const ring of rings) {
+            const apart = norm(sub(c, ring.centre));
+            if (
+              apart <= CATION &&
+              offAxis(c, ring.centre, ring.normal) <= OFF_AXIS
+            ) {
+              if (flip) push("pi_cation", ring.rows, g.ends, apart);
+              else push("pi_cation", g.ends, ring.rows, apart);
+            }
+          }
+        }
+      }
+      let closest: [number, number, number] | null = null;
+      for (const a of A.greasy) {
+        for (const b of B.greasy) {
+          const ab = d(a, b);
+          if (!closest || ab < closest[0]) closest = [ab, a, b];
+        }
+      }
+      if (closest && closest[0] <= GREASY) {
+        push("hydrophobic", [closest[1]], [closest[2]], closest[0]);
+      }
+    }
+  }
+  return out.sort((a, b) =>
+    ORDER[a.type] - ORDER[b.type] || a.residue - b.residue ||
+    a.partner!.residue - b.partner!.residue
   );
 }

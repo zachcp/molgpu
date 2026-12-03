@@ -47,7 +47,7 @@ export type ResidueClass =
   | "positive"
   | "negative"
   | "glycine";
-const CLASS: Record<string, ResidueClass> = {
+export const CLASS: Record<string, ResidueClass> = {
   ALA: "hydrophobic",
   VAL: "hydrophobic",
   LEU: "hydrophobic",
@@ -105,6 +105,8 @@ export interface Morph {
   readonly camera: Curve<readonly number[]>;
   /** Contacts the layout could not seat a disc for (none expected). */
   readonly unplaced: readonly string[];
+  /** For an antibody–antigen interface, the antibody's chains (auth ids). */
+  readonly antibody?: readonly string[];
 }
 
 /** Ligand, contacts, pose, layout and keyframes for one complex. */
@@ -213,6 +215,52 @@ export function buildMorph(
   for (const r of residues) {
     for (const i of r.points) keys[2].set([r.disc.x, r.disc.y, -0.4], 3 * i);
   }
+  const { curve, camera } = storyCurves(rotated, source, keys, residues, n);
+
+  return {
+    name,
+    ligand,
+    pose,
+    data,
+    contacts,
+    residues,
+    pointCount: count,
+    pointRow: Uint32Array.from(pointRow),
+    element,
+    ligandBonds: ligand.bonds,
+    residueBonds,
+    pointOf,
+    keys,
+    curve,
+    camera,
+    unplaced: placed.filter((p) => p.unplaced).map((p) => p.key),
+  };
+}
+
+/** Point positions at `time` seconds (a fresh array). */
+export const positionsAt = (morph: Morph, time: number) =>
+  sample(morph.curve, time) as readonly number[];
+
+/** 0 before `from`, 1 after `to`, cosine between: one shared fade shape. */
+export const fade = (time: number, from: number, to: number) => {
+  const t = Math.max(0, Math.min(1, (time - from) / (to - from)));
+  return 0.5 - 0.5 * Math.cos(Math.PI * t);
+};
+
+/**
+ * The timeline for three keys of the same points: atoms hold their crystal
+ * places while the camera goes from the whole protein (its Cα atoms) to the
+ * pocket, then flatten and settle; the camera ends framed on the diagram.
+ * Points `0..n-1` are drawn atoms of the diagram (the ligand), if any.
+ */
+export function storyCurves(
+  rotated: Float32Array,
+  source: StructureData,
+  keys: readonly Float32Array[],
+  residues: readonly { readonly disc: Placed }[],
+  n: number,
+) {
+  const { atoms } = source.topology;
   // Atoms stay where the crystal has them until the context has gone.
   const curve = createCurve(
     [BEAT.context, BEAT.isolated, BEAT.flat, BEAT.diagram].map((time, k) => ({
@@ -273,32 +321,5 @@ export function buildMorph(
     { time: BEAT.diagram, value: [diagram, middle[0], middle[1], 0, cut] },
   ]);
 
-  return {
-    name,
-    ligand,
-    pose,
-    data,
-    contacts,
-    residues,
-    pointCount: count,
-    pointRow: Uint32Array.from(pointRow),
-    element,
-    ligandBonds: ligand.bonds,
-    residueBonds,
-    pointOf,
-    keys,
-    curve,
-    camera,
-    unplaced: placed.filter((p) => p.unplaced).map((p) => p.key),
-  };
+  return { curve, camera };
 }
-
-/** Point positions at `time` seconds (a fresh array). */
-export const positionsAt = (morph: Morph, time: number) =>
-  sample(morph.curve, time) as readonly number[];
-
-/** 0 before `from`, 1 after `to`, cosine between: one shared fade shape. */
-export const fade = (time: number, from: number, to: number) => {
-  const t = Math.max(0, Math.min(1, (time - from) / (to - from)));
-  return 0.5 - 0.5 * Math.cos(Math.PI * t);
-};

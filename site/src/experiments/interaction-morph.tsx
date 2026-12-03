@@ -2,7 +2,8 @@
 /** @jsx LiveReact.createElement */
 /**
  * A protein–ligand pocket in 3D that flattens and settles into a BindView-style
- * 2D interaction diagram, the same points throughout. Ligand chemistry comes
+ * 2D interaction diagram, the same points throughout; or an antibody–antigen
+ * interface that settles into two facing strips of residues (DIMPLOT-style). Ligand chemistry comes
  * from the structure's own bond table; RDKit.js draws it in 2D; contacts are a
  * port of BindView's distance rules; @use-gpu/plot draws everything that moves.
  */
@@ -26,7 +27,7 @@ import {
 } from "@use-gpu/workbench";
 import { OrbitControls } from "@use-gpu/interact";
 import { Label, Line, Plot, Point, Polygon, ScissorPlane } from "@use-gpu/plot";
-import { protein } from "@molgpu/select";
+import { and, chain, not, or, protein } from "@molgpu/select";
 import { Cartoon, Structure } from "@molgpu/viewer";
 import { sample } from "@molgpu/timeline";
 import kitUrl from "../../assets/interaction-morph/1t46.bcif?url";
@@ -35,11 +36,17 @@ import egfrUrl from "../../assets/interaction-morph/1m17.bcif?url";
 import hivUrl from "../../assets/interaction-morph/1hsg.bcif?url";
 import streptUrl from "../../assets/interaction-morph/1stp.bcif?url";
 import adrbUrl from "../../assets/interaction-morph/2rh1.bcif?url";
+import d13Url from "../../assets/interaction-morph/1vfb.bcif?url";
 import fontUrl from "../../assets/font.ttf?url";
 import { loadStructure } from "../demos/data.ts";
 import { SharedWebGPU } from "../demos/viewer.tsx";
 import type { Experiment } from "../pages/experiments.tsx";
 import { loadRDKit, RDKIT_VERSION } from "./interaction-morph/rdkit.ts";
+import type { LigandSite } from "./interaction-morph/ligand.ts";
+import {
+  buildInterfaceMorph,
+  type InterfaceSite,
+} from "./interaction-morph/interface.ts";
 import {
   BEAT,
   buildMorph,
@@ -89,12 +96,29 @@ const COMPLEXES = {
     note:
       "A membrane receptor (with a T4 lysozyme fusion in the same chain). No oracle.",
   },
+  "1vfb": {
+    url: d13Url,
+    title: "Antibody D1.3 Fv · lysozyme (1VFB)",
+    interface: { antibody: { A: "L", B: "H" }, antigen: ["C"] },
+    note:
+      "Antibody (light chain L, heavy chain H) above, lysozyme epitope below. The hydrogen bonds Amit et al. (1986) report are a test oracle.",
+  },
 } as const;
 type ComplexId = keyof typeof COMPLEXES;
+type Complex = {
+  url: string;
+  title: string;
+  note: string;
+  site?: LigandSite;
+  interface?: InterfaceSite;
+};
+const complex = (id: ComplexId): Complex => COMPLEXES[id];
 
 const FONTS = [{ family: "sans", style: "normal", weight: 400, src: fontUrl }];
 const END = BEAT.diagram;
 const PROTEIN = protein();
+const PROTEIN_COLOR: RGBA = [0.3, 0.4, 0.53, 1];
+const ANTIBODY_COLOR: RGBA = [0.55, 0.42, 0.66, 1];
 
 type RGBA = [number, number, number, number];
 const ELEMENT: Record<string, RGBA> = {
@@ -329,6 +353,16 @@ const Scene: LC<
     discs.set(r.kind, list);
   }
   const chosen = morph.residues.find((r) => r.key === selected);
+  // An antibody is drawn in its own colour, the antigen as any protein.
+  const sides = useMemo(() => {
+    if (!morph.antibody) return [{ select: PROTEIN, color: PROTEIN_COLOR }];
+    const [first, ...rest] = morph.antibody.map((id) => chain(id));
+    const antibody = or(first, ...rest);
+    return [
+      { select: and(PROTEIN, antibody), color: ANTIBODY_COLOR },
+      { select: and(PROTEIN, not(antibody)), color: PROTEIN_COLOR },
+    ];
+  }, [morph]);
   // While the protein is drawn, the pocket sits inside it: test depth so the
   // surrounding chain hides what it covers. Once it has faded, draw in order.
   const depth = f.cartoon > 0.02;
@@ -339,11 +373,13 @@ const Scene: LC<
         // keep depth (towards the reader) ≤ cut.
         <ScissorPlane normal={[0, 0, -1]} offset={cut}>
           <Structure data={morph.data}>
-            <Cartoon
-              select={PROTEIN}
-              color={[0.3, 0.4, 0.53, 1]}
-              opacity={f.cartoon}
-            />
+            {sides.map(({ select, color }) => (
+              <Cartoon
+                select={select}
+                color={color}
+                opacity={f.cartoon}
+              />
+            ))}
           </Structure>
         </ScissorPlane>
       )
@@ -407,13 +443,17 @@ const Scene: LC<
             />
           )
           : null}
-        <Line
-          depthTest={depth}
-          positions={f.ligandBonds}
-          color={LIGAND_BOND}
-          width={4}
-        />
-        {f.diagram > 0.02
+        {f.ligandBonds.length
+          ? (
+            <Line
+              depthTest={depth}
+              positions={f.ligandBonds}
+              color={LIGAND_BOND}
+              width={4}
+            />
+          )
+          : null}
+        {f.diagram > 0.02 && f.doubles.length
           ? (
             <Line
               depthTest={depth}
@@ -423,7 +463,7 @@ const Scene: LC<
             />
           )
           : null}
-        {f.diagram < 0.98
+        {f.diagram < 0.98 && f.heteroPositions.length
           ? (
             <Point
               depthTest={depth}
@@ -474,7 +514,7 @@ const Scene: LC<
             />
           )
           : null}
-        {f.diagram > 0.02
+        {f.diagram > 0.02 && f.heteroPositions.length
           ? (
             <Label
               positions={f.heteroPositions}
@@ -661,6 +701,9 @@ export const experiment: Experiment = {
     const results = host.querySelector<HTMLElement>(".morph-results")!;
     const slider = host.querySelector<HTMLInputElement>("input[type=range]")!;
     const play = host.querySelector<HTMLButtonElement>("[data-play]")!;
+    const isolate = host.querySelector<HTMLButtonElement>(
+      '[data-beat="isolated"]',
+    )!;
     let selected: string | null = null;
     let view = 0;
     const setTime = (seconds: number) => {
@@ -707,13 +750,13 @@ export const experiment: Experiment = {
     const morphOf = (id: ComplexId) => {
       let loading = morphs.get(id);
       if (!loading) {
-        loading = Promise.all([
-          loadRDKit(),
-          loadStructure(COMPLEXES[id].url, COMPLEXES[id].title),
-        ])
-          .then(([RDKit, data]) =>
-            buildMorph(RDKit, data, COMPLEXES[id].site, COMPLEXES[id].title)
-          );
+        const c = complex(id);
+        loading = c.interface
+          ? loadStructure(c.url, c.title).then((data) =>
+            buildInterfaceMorph(data, c.interface!, c.title)
+          )
+          : Promise.all([loadRDKit(), loadStructure(c.url, c.title)])
+            .then(([RDKit, data]) => buildMorph(RDKit, data, c.site!, c.title));
         morphs.set(id, loading);
       }
       return loading;
@@ -731,7 +774,9 @@ export const experiment: Experiment = {
           "aria-label",
           `${c.label}, ${style.name}, ${c.distance.toFixed(2)} Å`,
         );
-        const sites = c.ligand.map((i) => morph.ligand.names[i]);
+        const sites = c.partner
+          ? [`↔ ${c.partner.label}`]
+          : c.ligand.map((i) => morph.ligand.names[i]);
         button.innerHTML =
           `<span>${c.label}</span><span><span class="morph-swatch" style="background: rgb(${
             style.color.slice(0, 3).map((v) => Math.round(v * 255))
@@ -752,14 +797,19 @@ export const experiment: Experiment = {
         results.append(button);
       }
       const residues = new Set(morph.contacts.map((c) => c.key)).size;
-      status.textContent =
-        `${morph.contacts.length} contacts with ${residues} residues of ${morph.ligand.names.length}-atom ${
-          COMPLEXES[id].site.comp
-        }. Pose fit ${morph.pose.fit.toFixed(2)} Å RMS. ${COMPLEXES[id].note}${
-          morph.unplaced.length
-            ? ` Unplaced: ${morph.unplaced.join(", ")}.`
-            : ""
-        }`;
+      const c = complex(id);
+      const unplaced = morph.unplaced.length
+        ? ` Unplaced: ${morph.unplaced.join(", ")}.`
+        : "";
+      status.textContent = c.interface
+        ? `${morph.contacts.length} contacts between ${
+          new Set(morph.contacts.map((x) => x.key)).size
+        } antibody and ${
+          new Set(morph.contacts.map((x) => x.partner!.key)).size
+        } antigen residues. ${c.note}`
+        : `${morph.contacts.length} contacts with ${residues} residues of ${morph.ligand.names.length}-atom ${
+          c.site!.comp
+        }. Pose fit ${morph.pose.fit.toFixed(2)} Å RMS. ${c.note}${unplaced}`;
       host.dataset.contacts = String(morph.contacts.length);
       host.dataset.complex = id;
     };
@@ -767,7 +817,10 @@ export const experiment: Experiment = {
       host.querySelectorAll<HTMLButtonElement>("[data-complex]").forEach((b) =>
         b.setAttribute("aria-pressed", String(b.dataset.complex === id))
       );
-      status.textContent = `Loading ${COMPLEXES[id].title} and RDKit.js…`;
+      status.textContent = `Loading ${complex(id).title}${
+        complex(id).interface ? "" : " and RDKit.js"
+      }…`;
+      isolate.textContent = complex(id).interface ? "Interface" : "Ligand";
       void morphOf(id).then((morph) => {
         if (!live) return;
         selected = null;

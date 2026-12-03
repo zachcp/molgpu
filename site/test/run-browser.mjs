@@ -2352,6 +2352,29 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
       "switching complexes keeps the canvas",
     );
     assertEquals(await viewport.getAttribute("data-time"), "8.000");
+    // An antibody–antigen interface takes the same canvas and timeline.
+    await page.getByRole("button", { name: /D1\.3/ }).click();
+    await page.waitForFunction(() =>
+      document.querySelector(".morph")?.parentElement?.dataset.complex ===
+        "1vfb"
+    );
+    assertEquals(await contacts.count(), 23);
+    assertEquals(
+      await page.getByRole("button", {
+        name: "Tyr101 H, Hydrogen bond, 3.04 Å",
+        exact: true,
+      }).count(),
+      1,
+    );
+    for (const seconds of [0, 8]) {
+      await slider.fill(String(seconds * 1000));
+      await page.waitForFunction(
+        (t) =>
+          document.querySelector("#interaction-morph-viewport")?.dataset
+            .time === t,
+        seconds.toFixed(3),
+      );
+    }
     await page.getByRole("main").getByRole("link", { name: "Experiments" })
       .click();
     await page.getByRole("link", { name: "Interaction morph" }).waitFor();
