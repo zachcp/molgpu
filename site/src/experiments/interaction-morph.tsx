@@ -285,7 +285,7 @@ const circle = (
   });
 // Discs, their selection ring and hydrophobic arcs share one plane: under
 // perspective, a ring nearer the camera drifts off its disc away from the
-// view's centre. Plot layers draw in order in the diagram, not by depth.
+// view's centre. The diagram draws without depth testing.
 const DISC_Z = -0.45;
 /** Å between distance labels' anchors: about one label's width. */
 const LABEL_CLEAR = 1.1;
@@ -311,16 +311,44 @@ function frame(morph: Morph, time: number, selected: string | null) {
   const markers: P3[] = [];
   const lashes: P3[][] = [];
   const distances: { at: P3; text: string }[] = [];
+  const discOf = new Map(morph.residues.map((r) => [r.key, r.disc.radius]));
+  // With depth testing off, use.gpu orders opaque layers by their bounds, not
+  // as written; so a line that passes another disc is cut there on the CPU.
+  const underDisc = (p: P3) =>
+    diagram > 0 &&
+    morph.residues.some(({ disc }) =>
+      Math.hypot(p[0] - disc.x, p[1] - disc.y) < diagram * disc.radius
+    );
   for (const r of morph.residues) {
     for (const c of r.contacts) {
-      const lig = mean(c.ligand.map(at));
-      const res = toward(0, c.protein);
+      // A residue's atoms gather at its disc's centre; as the discs fade in,
+      // end each line at the rims so it does not strike out the labels.
+      const near = toward(0, c.protein);
+      const far = mean(c.ligand.map(at));
+      const span = Math.hypot(
+        far[0] - near[0],
+        far[1] - near[1],
+        far[2] - near[2],
+      ) || 1;
+      const rims = diagram *
+        (r.disc.radius + (c.partner ? discOf.get(c.partner.key) ?? 0 : 0));
+      const scale = rims > 0.8 * span ? 0.8 * span / rims : 1;
+      const skip = diagram * r.disc.radius * scale / span;
+      const stop = 1 - (rims - diagram * r.disc.radius) * scale / span;
+      const point = (t: number): P3 => [
+        near[0] + (far[0] - near[0]) * t,
+        near[1] + (far[1] - near[1]) * t,
+        near[2] + (far[2] - near[2]) * t,
+      ];
+      const res = point(skip), lig = point(stop);
       const entry = lines.get(c.type) ?? { segments: [], wide: [] };
       (r.key === selected ? entry.wide : entry.segments).push(
-        ...dashed(res, lig, CONTACT_STYLE[c.type].dash),
+        ...dashed(res, lig, CONTACT_STYLE[c.type].dash).filter(([a, b]) =>
+          !underDisc(mean([a, b]))
+        ),
       );
       lines.set(c.type, entry);
-      if (c.ligand.length > 1) markers.push(lig);
+      if (c.ligand.length > 1) markers.push(far);
       if (c.type === "hbond" || c.type === "saltbridge") {
         // Slide along its own line to the first spot clear of the labels
         // already placed (in the drawing plane), so crowded diagrams don't
@@ -331,6 +359,7 @@ function frame(morph: Morph, time: number, selected: string | null) {
           res[2] + (lig[2] - res[2]) * t,
         ];
         const clear = [0.5, 0.38, 0.62, 0.28, 0.72].map(along).find((p) =>
+          !underDisc(p) &&
           distances.every((d) =>
             Math.hypot(d.at[0] - p[0], d.at[1] - p[1]) > LABEL_CLEAR
           )
@@ -712,13 +741,7 @@ export const experiment: Experiment = {
           <button type="button" data-face>Face</button>
         </div>
         <div id="interaction-morph-viewport" class="morph-viewport"></div>
-        <div class="morph-legend">${
-      Object.values(CONTACT_STYLE).map((s) =>
-        `<span><span class="morph-swatch" style="background: rgb(${
-          s.color.slice(0, 3).map((c) => Math.round(c * 255))
-        })"></span>${s.name}</span>`
-      ).join("")
-    }</div>
+        <div class="morph-legend morph-types"></div>
         <div class="morph-legend morph-sources"></div>
         <p class="morph-hint">Scrub or play from the whole protein to the diagram · drag to orbit, scroll to zoom · Face restores the diagram's view.</p>
       </div>
@@ -741,6 +764,7 @@ export const experiment: Experiment = {
     const slider = host.querySelector<HTMLInputElement>("input[type=range]")!;
     const play = host.querySelector<HTMLButtonElement>("[data-play]")!;
     const sources = host.querySelector<HTMLElement>(".morph-sources")!;
+    const types = host.querySelector<HTMLElement>(".morph-types")!;
     const isolate = host.querySelector<HTMLButtonElement>(
       '[data-beat="isolated"]',
     )!;
@@ -859,6 +883,15 @@ export const experiment: Experiment = {
         : `${morph.contacts.length} contacts with ${residues} residues of ${morph.ligand.names.length}-atom ${
           siteName(c.site!)
         }. Pose fit ${morph.pose.fit.toFixed(2)} Å RMS. ${c.note}${unplaced}`;
+      // Only the kinds of contact this complex has.
+      const present = new Set(morph.contacts.map((x) => x.type));
+      types.innerHTML = Object.entries(CONTACT_STYLE).filter(([type]) =>
+        present.has(type as ContactType)
+      ).map(([, s]) =>
+        `<span><span class="morph-swatch" style="background: rgb(${
+          s.color.slice(0, 3).map((v) => Math.round(v * 255))
+        })"></span>${s.name}</span>`
+      ).join("");
       // Which colour is which source, for an interface's outlines and sticks.
       sources.innerHTML = (morph.sides ?? []).map((side) =>
         `<span><span class="morph-swatch morph-ring" style="border-color: rgb(${
