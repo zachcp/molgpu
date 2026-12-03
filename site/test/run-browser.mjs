@@ -2366,6 +2366,24 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
       }).count(),
       1,
     );
+    // An interface names each source and its colour.
+    assertEquals(
+      await page.locator(".morph-sources").innerText(),
+      "Light chain\nHeavy chain\nLysozyme",
+    );
+    await page.getByRole("button", { name: /MHC class I HLA-A2/ }).click();
+    await page.waitForFunction(() =>
+      document.querySelector(".morph")?.parentElement?.dataset.complex ===
+        "2vll"
+    );
+    assertEquals(await contacts.count(), 34);
+    assertEquals(
+      await page.getByRole("button", {
+        name: "Tyr7, Hydrogen bond, 2.90 Å",
+        exact: true,
+      }).count(),
+      1,
+    );
     for (const seconds of [0, 8]) {
       await slider.fill(String(seconds * 1000));
       await page.waitForFunction(

@@ -27,7 +27,7 @@ import {
 } from "@use-gpu/workbench";
 import { OrbitControls } from "@use-gpu/interact";
 import { Label, Line, Plot, Point, Polygon, ScissorPlane } from "@use-gpu/plot";
-import { and, chain, not, or, protein } from "@molgpu/select";
+import { and, chain, or, protein } from "@molgpu/select";
 import { Cartoon, Structure } from "@molgpu/viewer";
 import { sample } from "@molgpu/timeline";
 import kitUrl from "../../assets/interaction-morph/1t46.bcif?url";
@@ -37,6 +37,8 @@ import hivUrl from "../../assets/interaction-morph/1hsg.bcif?url";
 import streptUrl from "../../assets/interaction-morph/1stp.bcif?url";
 import adrbUrl from "../../assets/interaction-morph/2rh1.bcif?url";
 import d13Url from "../../assets/interaction-morph/1vfb.bcif?url";
+import mhc1Url from "../../assets/interaction-morph/2vll.bcif?url";
+import mhc2Url from "../../assets/interaction-morph/1dlh.bcif?url";
 import fontUrl from "../../assets/font.ttf?url";
 import { loadStructure } from "../demos/data.ts";
 import { SharedWebGPU } from "../demos/viewer.tsx";
@@ -99,9 +101,81 @@ const COMPLEXES = {
   "1vfb": {
     url: d13Url,
     title: "Antibody D1.3 Fv · lysozyme (1VFB)",
-    interface: { antibody: { A: "L", B: "H" }, antigen: ["C"] },
+    interface: {
+      layout: "strips",
+      first: [
+        {
+          name: "Light chain",
+          chains: ["A"],
+          tag: "L",
+          color: [0.62, 0.48, 0.8, 1],
+        },
+        {
+          name: "Heavy chain",
+          chains: ["B"],
+          tag: "H",
+          color: [0.85, 0.45, 0.6, 1],
+        },
+      ],
+      second: { name: "Lysozyme", chains: ["C"], color: [0.36, 0.54, 0.76, 1] },
+    },
     note:
-      "Antibody (light chain L, heavy chain H) above, lysozyme epitope below. The hydrogen bonds Amit et al. (1986) report are a test oracle.",
+      "Antibody above, lysozyme epitope below. The hydrogen bonds Amit et al. (1986) report are a test oracle.",
+  },
+  "2vll": {
+    url: mhc1Url,
+    title: "MHC class I HLA-A2 · flu M1 peptide (2VLL)",
+    interface: {
+      layout: "groove",
+      first: [
+        {
+          name: "HLA-A2 heavy chain",
+          chains: ["A"],
+          color: [0.36, 0.54, 0.76, 1],
+        },
+        {
+          name: "β2-microglobulin",
+          chains: ["B"],
+          tag: "β2m",
+          color: [0.36, 0.66, 0.56, 1],
+        },
+      ],
+      second: {
+        name: "GILGFVFTL peptide",
+        chains: ["C"],
+        color: [0.96, 0.7, 0.32, 1],
+      },
+    },
+    note:
+      "The peptide runs N to C down the middle; groove residues sit above or below it as they do in 3D. The conserved hydrogen bonds to the peptide's two ends are a test oracle.",
+  },
+  "1dlh": {
+    url: mhc2Url,
+    title: "MHC class II HLA-DR1 · HA peptide (1DLH)",
+    interface: {
+      layout: "groove",
+      first: [
+        {
+          name: "DR α chain",
+          chains: ["A"],
+          tag: "α",
+          color: [0.36, 0.54, 0.76, 1],
+        },
+        {
+          name: "DR β chain",
+          chains: ["B"],
+          tag: "β",
+          color: [0.36, 0.66, 0.56, 1],
+        },
+      ],
+      second: {
+        name: "HA 306–318 peptide",
+        chains: ["C"],
+        color: [0.96, 0.7, 0.32, 1],
+      },
+    },
+    note:
+      "The peptide runs N to C down the middle; groove residues sit above or below it as they do in 3D. The conserved hydrogen bonds to the peptide backbone are a test oracle.",
   },
 } as const;
 type ComplexId = keyof typeof COMPLEXES;
@@ -118,7 +192,11 @@ const FONTS = [{ family: "sans", style: "normal", weight: 400, src: fontUrl }];
 const END = BEAT.diagram;
 const PROTEIN = protein();
 const PROTEIN_COLOR: RGBA = [0.3, 0.4, 0.53, 1];
-const ANTIBODY_COLOR: RGBA = [0.55, 0.42, 0.66, 1];
+/** The colour of an interface's source (chain group), if it has one. */
+const sideColor = (morph: Morph, side: number | undefined) =>
+  side === undefined
+    ? undefined
+    : morph.sides?.[side]?.color as RGBA | undefined;
 
 type RGBA = [number, number, number, number];
 const ELEMENT: Record<string, RGBA> = {
@@ -308,7 +386,19 @@ function frame(morph: Morph, time: number, selected: string | null) {
       ];
     }),
     doubles,
-    residueBonds: morph.residueBonds.map(([a, b]) => [at(a), at(b)]),
+    // Per source (chain group): an interface colours each side's sticks.
+    residueBonds: (() => {
+      const sideOf = new Map<number, number>();
+      for (const r of morph.residues) {
+        for (const i of r.points) sideOf.set(i, r.side ?? -1);
+      }
+      const bySide = new Map<number, P3[][]>();
+      for (const [a, b] of morph.residueBonds) {
+        const side = sideOf.get(a) ?? -1;
+        bySide.set(side, [...bySide.get(side) ?? [], [at(a), at(b)]]);
+      }
+      return bySide;
+    })(),
     selectedBonds: morph.residueBonds
       .filter(([a]) =>
         morph.residues.find((r) => r.key === selected)?.points.includes(a)
@@ -337,31 +427,45 @@ function frame(morph: Morph, time: number, selected: string | null) {
 }
 
 const Scene: LC<
-  { morph: Morph; time: number; selected: string | null; cut: number }
+  {
+    morph: Morph;
+    time: number;
+    selected: string | null;
+    cut: number;
+    /** Screen pixels per Å at the camera's target. */
+    pxPerA: number;
+  }
 > = (
-  { morph, time, selected, cut },
+  { morph, time, selected, cut, pxPerA },
 ) => {
   const f = useMemo(() => frame(morph, time, selected), [
     morph,
     time,
     selected,
   ]);
-  const discs = new Map<ResidueClass, P3[][]>();
+  // Fill is the residue's chemistry; an interface's outline is its source.
+  const discs = new Map<
+    string,
+    { kind: ResidueClass; side?: number; polygons: P3[][] }
+  >();
   for (const r of morph.residues) {
-    const list = discs.get(r.kind) ?? [];
-    list.push(circle(r.disc.x, r.disc.y, DISC_Z, r.disc.radius));
-    discs.set(r.kind, list);
+    const group = `${r.kind}|${r.side}`;
+    const entry = discs.get(group) ??
+      { kind: r.kind, side: r.side, polygons: [] };
+    entry.polygons.push(circle(r.disc.x, r.disc.y, DISC_Z, r.disc.radius));
+    discs.set(group, entry);
   }
   const chosen = morph.residues.find((r) => r.key === selected);
-  // An antibody is drawn in its own colour, the antigen as any protein.
+  // Each source of an interface is drawn in its own colour.
   const sides = useMemo(() => {
-    if (!morph.antibody) return [{ select: PROTEIN, color: PROTEIN_COLOR }];
-    const [first, ...rest] = morph.antibody.map((id) => chain(id));
-    const antibody = or(first, ...rest);
-    return [
-      { select: and(PROTEIN, antibody), color: ANTIBODY_COLOR },
-      { select: and(PROTEIN, not(antibody)), color: PROTEIN_COLOR },
-    ];
+    if (!morph.sides) return [{ select: PROTEIN, color: PROTEIN_COLOR }];
+    return morph.sides.map((side, i) => {
+      const [first, ...rest] = side.chains.map((id) => chain(id));
+      return {
+        select: and(PROTEIN, or(first, ...rest)),
+        color: sideColor(morph, i) ?? PROTEIN_COLOR,
+      };
+    });
   }, [morph]);
   // While the protein is drawn, the pocket sits inside it: test depth so the
   // surrounding chain hides what it covers. Once it has faded, draw in order.
@@ -386,13 +490,13 @@ const Scene: LC<
       : null,
     <FontLoader fonts={FONTS}>
       <Plot>
-        {[...discs].map(([kind, polygons]) => (
+        {[...discs.values()].map(({ kind, side, polygons }) => (
           <Polygon
             depthTest={false}
             positions={polygons}
             fill={withAlpha(DISC[kind], f.diagram)}
-            stroke={withAlpha(DISC_EDGE, f.diagram)}
-            width={1.5}
+            stroke={withAlpha(sideColor(morph, side) ?? DISC_EDGE, f.diagram)}
+            width={sideColor(morph, side) ? 4 : 1.5}
           />
         ))}
         {chosen && f.diagram > 0.02
@@ -424,14 +528,17 @@ const Scene: LC<
           )
           : null}
         {f.sticks > 0.02
-          ? (
+          ? [...f.residueBonds].map(([side, positions]) => (
             <Line
               depthTest={depth}
-              positions={f.residueBonds}
-              color={withAlpha(RESIDUE_BOND, f.sticks)}
+              positions={positions}
+              color={withAlpha(
+                sideColor(morph, side) ?? RESIDUE_BOND,
+                f.sticks,
+              )}
               width={3.5}
             />
-          )
+          ))
           : null}
         {f.sticks > 0.02 && f.selectedBonds.length
           ? (
@@ -530,8 +637,10 @@ const Scene: LC<
         <Label
           positions={f.residueLabels.map((l) => l.at)}
           labels={f.residueLabels.map((l) => l.text)}
+          // A label fits inside its disc: smaller type when a crowded diagram
+          // is drawn small, never larger than 13 px.
+          size={Math.max(8, Math.min(13, 0.62 * pxPerA))}
           color={[0.92, 0.95, 1, f.labels]}
-          size={13}
           depthTest={false}
           zBias={10}
         />
@@ -604,7 +713,15 @@ const Stage: LC<{ initial: ViewState; bus: EventTarget; host: HTMLElement }> = (
             color={[1, 0.96, 0.9]}
             intensity={1.4}
           />
-          <Scene morph={morph} time={time} selected={selected} cut={cut} />
+          <Scene
+            morph={morph}
+            time={time}
+            selected={selected}
+            cut={cut}
+            // OrbitCamera's vertical field of view is π/3.
+            pxPerA={host.clientHeight / 2 /
+              (radius * zoom * Math.tan(Math.PI / 6))}
+          />
         </Pass>
       </OrbitCamera>
     ),
@@ -646,6 +763,7 @@ export const experiment: Experiment = {
       .morph-results { overflow: auto; max-height: clamp(260px, 48vh, 470px); display: grid; align-content: start; gap: .2rem; }
       .morph-results button { display: grid; grid-template-columns: 5.2rem 1fr 3.2rem; gap: .4rem; text-align: left; font-variant-numeric: tabular-nums; }
       .morph-swatch { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .35rem; vertical-align: -1px; }
+      .morph-ring { background: transparent !important; border: 3px solid; box-sizing: border-box; }
       .morph-legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin: 0 1rem .8rem; }
       .morph-notes { grid-column: 1 / -1; margin: 0; }
       @media (max-width: 800px) { .morph { grid-template-columns: 1fr; } .morph-viewport { height: 380px; } }
@@ -681,6 +799,7 @@ export const experiment: Experiment = {
         })"></span>${s.name}</span>`
       ).join("")
     }</div>
+        <div class="morph-legend morph-sources"></div>
         <p class="morph-hint">Scrub or play from the whole protein to the diagram · drag to orbit, scroll to zoom · Face restores the diagram's view.</p>
       </div>
       <div class="morph-side">
@@ -701,6 +820,7 @@ export const experiment: Experiment = {
     const results = host.querySelector<HTMLElement>(".morph-results")!;
     const slider = host.querySelector<HTMLInputElement>("input[type=range]")!;
     const play = host.querySelector<HTMLButtonElement>("[data-play]")!;
+    const sources = host.querySelector<HTMLElement>(".morph-sources")!;
     const isolate = host.querySelector<HTMLButtonElement>(
       '[data-beat="isolated"]',
     )!;
@@ -804,12 +924,21 @@ export const experiment: Experiment = {
       status.textContent = c.interface
         ? `${morph.contacts.length} contacts between ${
           new Set(morph.contacts.map((x) => x.key)).size
-        } antibody and ${
+        } residues of ${
+          c.interface.first.map((s) => s.name).join(" and ")
+        } and ${
           new Set(morph.contacts.map((x) => x.partner!.key)).size
-        } antigen residues. ${c.note}`
+        } of the ${c.interface.second.name}. ${c.note}`
         : `${morph.contacts.length} contacts with ${residues} residues of ${morph.ligand.names.length}-atom ${
           c.site!.comp
         }. Pose fit ${morph.pose.fit.toFixed(2)} Å RMS. ${c.note}${unplaced}`;
+      // Which colour is which source, for an interface's outlines and sticks.
+      sources.innerHTML = (morph.sides ?? []).map((side) =>
+        `<span><span class="morph-swatch morph-ring" style="border-color: rgb(${
+          (side.color ?? []).slice(0, 3).map((v) => Math.round(v * 255))
+        })"></span>${side.name}</span>`
+      ).join("");
+      sources.hidden = !morph.sides;
       host.dataset.contacts = String(morph.contacts.length);
       host.dataset.complex = id;
     };

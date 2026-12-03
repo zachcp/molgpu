@@ -15,6 +15,7 @@ import {
 import type { RDKitModule } from "./rdkit.ts";
 import { buildLigand, type Ligand, type LigandSite } from "./ligand.ts";
 import { type Contact, ligandContacts } from "./contacts.ts";
+import type { InterfaceSide } from "./interface.ts";
 import {
   diagramPoint,
   fitPose,
@@ -78,6 +79,8 @@ export interface MorphResidue {
   readonly points: readonly number[];
   readonly disc: Placed;
   readonly contacts: readonly Contact[];
+  /** For an interface, the index of its source in `Morph.sides`. */
+  readonly side?: number;
 }
 
 export interface Morph {
@@ -105,8 +108,8 @@ export interface Morph {
   readonly camera: Curve<readonly number[]>;
   /** Contacts the layout could not seat a disc for (none expected). */
   readonly unplaced: readonly string[];
-  /** For an antibody–antigen interface, the antibody's chains (auth ids). */
-  readonly antibody?: readonly string[];
+  /** For a protein–protein interface, the sources residues come from. */
+  readonly sides?: readonly InterfaceSide[];
 }
 
 /** Ligand, contacts, pose, layout and keyframes for one complex. */

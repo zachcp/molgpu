@@ -491,6 +491,24 @@ export function ligandContacts(data: StructureData, lig: Ligand): Contact[] {
   );
 }
 
+/** A residue's key (`A:THR670`) and label (`Thr670`, plus its chain's tag). */
+export function residueId(
+  data: StructureData,
+  r: number,
+  tags: Readonly<Record<string, string>> = {},
+) {
+  const { residues, chains } = data.topology;
+  const id = chains.authId[residues.chain[r]];
+  const name = residues.comp[r];
+  return {
+    residue: r,
+    key: `${id}:${name}${residues.authSeq[r]}${residues.insertionCode[r]}`,
+    label: `${label(name, residues.authSeq[r], residues.insertionCode[r])}${
+      tags[id] ? ` ${tags[id]}` : ""
+    }`,
+  };
+}
+
 /**
  * Every contact across a protein–protein interface, by the same distance rules
  * as `ligandContacts` applied residue to residue: salt bridges, N/O hydrogen
@@ -522,17 +540,7 @@ export function interfaceContacts(
     const side = first.includes(id) ? 0 : second.includes(id) ? 1 : -1;
     if (side >= 0) sides[side].set(r, byResidue.get(r)!);
   }
-  const who = (r: number) => {
-    const id = chains.authId[residues.chain[r]];
-    const name = residues.comp[r];
-    return {
-      residue: r,
-      key: `${id}:${name}${residues.authSeq[r]}${residues.insertionCode[r]}`,
-      label: `${label(name, residues.authSeq[r], residues.insertionCode[r])}${
-        tags[id] ? ` ${tags[id]}` : ""
-      }`,
-    };
-  };
+  const who = (r: number) => residueId(data, r, tags);
   const polarNear = (r: number) =>
     [r - 1, r, r + 1].flatMap((q) => byResidue.get(q) ?? [])
       .filter((row) => atoms.element[row] === 7 || atoms.element[row] === 8)
