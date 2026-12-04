@@ -45,6 +45,7 @@ import fontUrl from "../../assets/font.ttf?url";
 import { loadStructure } from "../demos/data.ts";
 import { SharedWebGPU } from "../demos/viewer.tsx";
 import type { Experiment } from "../pages/experiments.tsx";
+import { MINOR } from "./interaction-morph/layout.ts";
 import { Marks } from "./interaction-morph/marks.ts";
 import { loadRDKit, RDKIT_VERSION } from "./interaction-morph/rdkit.ts";
 import { type LigandSite, siteName } from "./interaction-morph/ligand.ts";
@@ -376,7 +377,11 @@ function frame(morph: Morph, time: number, selected: string | null) {
     hetero: hetero.map((i) => ({ at: at(i), text: morph.element[i] })),
     residueLabels: morph.residues.map((r) => {
       const c = mean(r.points.map(at));
-      return { at: [c[0], c[1], c[2] + 0.5] as P3, text: r.label };
+      return {
+        at: [c[0], c[1], c[2] + 0.5] as P3,
+        text: r.label,
+        scale: r.disc.minor ? MINOR : 1,
+      };
     }),
     diagram,
     sticks,
@@ -568,8 +573,11 @@ const Scene: LC<
               positions={f.residueLabels.map((l) => l.at)}
               labels={f.residueLabels.map((l) => l.text)}
               // A label fits inside its disc: smaller type when a crowded
-              // diagram is drawn small, never larger than 13 px.
-              size={Math.max(8, Math.min(13, 0.62 * pxPerA))}
+              // diagram is drawn small, never larger than 13 px; a minor
+              // (hydrophobic-only) disc's in proportion.
+              sizes={f.residueLabels.map((l) =>
+                l.scale * Math.max(8, Math.min(13, 0.62 * pxPerA))
+              )}
               color={[0.92, 0.95, 1, f.labels]}
               depthTest={false}
               zBias={10}

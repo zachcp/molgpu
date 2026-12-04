@@ -168,6 +168,7 @@ export function buildMorph(
     return {
       key,
       label: s.contacts[0].label,
+      minor: s.contacts.every((c) => c.type === "hydrophobic"),
       seed,
       sites: s.sites,
       siteAtoms: s.siteAtoms,

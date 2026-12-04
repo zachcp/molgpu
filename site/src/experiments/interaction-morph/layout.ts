@@ -144,12 +144,17 @@ export interface Placed {
   readonly x: number;
   readonly y: number;
   readonly radius: number;
+  /** Drawn smaller: the residue makes only hydrophobic contacts. */
+  readonly minor?: boolean;
   /** The disc could not be seated clear of the ligand and other discs. */
   readonly unplaced: boolean;
 }
 
-/** Disc radius (Å) for a label of `text` letters. */
-export const discRadius = (text: string) => 0.55 + 0.19 * text.length;
+/** How much smaller a residue with only hydrophobic contacts is drawn. */
+export const MINOR = 0.7;
+/** Disc radius (Å) for a label of `text` letters; `minor` for a smaller one. */
+export const discRadius = (text: string, minor = false) =>
+  (0.55 + 0.19 * text.length) * (minor ? MINOR : 1);
 const REST = 2.4; // Å from a ligand site to the disc edge
 const INK = 0.75; // Å kept clear around ligand atoms and bonds
 const GAP = 0.25;
@@ -174,6 +179,8 @@ const segmentDistance = (
 export interface ResidueInput {
   readonly key: string;
   readonly label: string;
+  /** Only hydrophobic contacts: drawn smaller, so polar partners stand out. */
+  readonly minor?: boolean;
   /** Where the residue's contacting atoms lie once the pocket is flattened. */
   readonly seed: [number, number];
   /** 2D ligand points its contacts attach to, the ligand atoms of each, and weights. */
@@ -221,7 +228,7 @@ export function placeResidues(
       residues[i].weight.reduce((s, w) => s + w, 0) || i - j
   );
   const pos = residues.map(() => null as [number, number] | null);
-  const radius = residues.map((r) => discRadius(r.label));
+  const radius = residues.map((r) => discRadius(r.label, r.minor));
   const free = (i: number, x: number, y: number) => {
     const r = radius[i];
     for (const [ax, ay] of atoms) {
@@ -298,6 +305,7 @@ export function placeResidues(
     x: pos[i]?.[0] ?? cx,
     y: pos[i]?.[1] ?? cy,
     radius: radius[i],
+    minor: r.minor,
     unplaced: !pos[i],
   }));
 }
