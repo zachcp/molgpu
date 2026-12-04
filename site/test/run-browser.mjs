@@ -2196,12 +2196,13 @@ Deno.test("ligand pose inspector compares 8EYE in WebGPU", async () => {
       '#ligand-pose-viewport[data-webgpu="ready"] canvas',
     );
     await canvas.waitFor();
-    // Independent PDB/SDF minima, rounded to the two decimals shown in the UI.
+    // Independent PDB/SDF minima, rounded to the two decimals shown in the UI,
+    // with each pose's typed contacts (a hydrogen bond kept, a halogen gained).
     for (
       const name of [
-        "THR 576, Lost, experimental 2.70 Å, predicted 7.63 Å",
-        "THR 492, Gained, experimental 8.29 Å, predicted 3.54 Å",
-        "GLY 460, Retained, experimental 2.76 Å, predicted 2.81 Å",
+        "THR 576, Lost, experimental 2.70 Å, no typed contact, predicted 7.63 Å, no typed contact",
+        "THR 492, Gained, experimental 8.29 Å, no typed contact, predicted 3.54 Å, halogen bond",
+        "GLY 460, Retained, experimental 2.76 Å, hydrogen bond, predicted 2.81 Å, hydrogen bond",
       ]
     ) {
       assertEquals(

@@ -2,6 +2,7 @@ import { use } from "@use-gpu/live";
 import { where } from "@molgpu/select";
 import {
   activeAtoms,
+  BOND_FLAGS,
   coordinateBounds,
   createStructure,
   type StructureData,
@@ -21,12 +22,62 @@ import predicted from "../../assets/ligand-pose/x4i-diffdock.json" with {
 import { loadStructure } from "../demos/data.ts";
 import { disposeViewer, mountViewer } from "../demos/viewer.tsx";
 import type { Experiment } from "../pages/experiments.tsx";
+import { loadRDKit } from "./interaction-morph/rdkit.ts";
+import {
+  buildLigand,
+  ligandMolblock,
+  reposeLigand,
+} from "./interaction-morph/ligand.ts";
+import {
+  type ContactType,
+  ligandContacts,
+} from "./interaction-morph/contacts.ts";
 
 const selector = "#ligand-pose-viewport";
 const cutoff = 4;
 const modes = ["Overlay", "Experimental", "Predicted"] as const;
 const experimentalColor = [0.24, 0.88, 0.80, 1];
 const predictedColor = [1, 0.55, 0.20, 1];
+const X4I = { comp: "X4I", chain: "A", seq: "1106" };
+/** Short names for a table cell; the full name is the cell's title. */
+const KINDS: Record<ContactType, [string, string]> = {
+  hbond: ["HB", "hydrogen bond"],
+  saltbridge: ["SB", "salt bridge"],
+  pi_stacking: ["π", "π–π stacking"],
+  pi_cation: ["π+", "π–cation"],
+  halogen: ["X", "halogen bond"],
+  hydrophobic: ["HP", "hydrophobic"],
+};
+type Kinds = Map<number, Set<ContactType>>;
+
+/**
+ * Typed contacts of each pose with the experimental receptor, by residue row:
+ * the crystal ligand from 8EYE's own bond table, and the same molecule moved
+ * onto the DiffDock pose by matching their bond graphs with RDKit.js.
+ */
+async function typedContacts(data: StructureData, prediction: StructureData) {
+  const RDKit = await loadRDKit();
+  const ligand = buildLigand(RDKit, data, X4I);
+  const docked = reposeLigand(
+    RDKit,
+    data,
+    ligand,
+    ligandMolblock(
+      prediction,
+      [...Array(prediction.topology.atoms.count).keys()],
+    ),
+  );
+  const byResidue = (lig: typeof ligand): Kinds => {
+    const kinds: Kinds = new Map();
+    for (const c of ligandContacts(data, lig)) {
+      const set = kinds.get(c.residue) ?? new Set();
+      set.add(c.type);
+      kinds.set(c.residue, set);
+    }
+    return kinds;
+  };
+  return { experimental: byResidue(ligand), predicted: byResidue(docked) };
+}
 
 function predictedLigand() {
   const { elements, positions, bonds } = predicted;
@@ -67,6 +118,15 @@ function predictedLigand() {
         order: Uint8Array.from(bonds, ([, , order]) => order),
         source: bonds.map(() => "explicit"),
       },
+      // The same bonds as declared chemistry, for RDKit.js.
+      links: {
+        count: bonds.length,
+        a: Uint32Array.from(bonds, ([a]) => a),
+        b: Uint32Array.from(bonds, ([, b]) => b),
+        order: Uint8Array.from(bonds, ([, , order]) => order),
+        flags: new Uint8Array(bonds.length).fill(BOND_FLAGS.covalent),
+        source: bonds.map(() => "component" as const),
+      },
       instances: {
         count: 1,
         chain: Uint32Array.of(0),
@@ -94,7 +154,12 @@ function predictedLigand() {
   });
 }
 
-function pocket(data: StructureData, prediction: StructureData) {
+function pocket(
+  data: StructureData,
+  prediction: StructureData,
+  /** Residue rows kept beyond the cutoff: they have a typed contact. */
+  typed: ReadonlySet<number> = new Set(),
+) {
   const { atoms, residues, chains } = data.topology;
   const receptor = new Map<number, number[]>();
   const ligand = new Set<number>();
@@ -138,7 +203,9 @@ function pocket(data: StructureData, prediction: StructureData) {
   for (const [row, rows] of receptor) {
     const experimental = nearest(rows, reference);
     const predicted = nearest(rows, prediction.positions);
-    if (Math.min(experimental, predicted) > cutoff) continue;
+    if (Math.min(experimental, predicted) > cutoff && !typed.has(row)) {
+      continue;
+    }
     contacts.push({
       row,
       name: `${residues.comp[row]} ${residues.authSeq[row]}${
@@ -187,6 +254,7 @@ export const experiment: Experiment = {
       .pose-row { color: #a9bad0; font-size: .78rem; }
       .pose-retained { color: #aacaf0; } .pose-lost { color: #fad299; } .pose-gained { color: #98edca; }
       .pose-experimental { color: #64eee0; } .pose-predicted { color: #ffb278; }
+      .pose-kinds { display: block; font-size: .72rem; color: #8fa4bf; }
       .pose-notes { grid-column: 1 / -1; margin: 0; }
       @media (max-width: 760px) { .pose-inspector { grid-template-columns: 1fr; } .pose-viewport { height: 350px; } }
     </style>
@@ -217,10 +285,39 @@ export const experiment: Experiment = {
     const modeButtons = [
       ...host.querySelectorAll<HTMLButtonElement>(".pose-toolbar button"),
     ];
-    void loadStructure(structureUrl, "8EYE").then((data) => {
+    void loadStructure(structureUrl, "8EYE").then(async (data) => {
       if (!live) return;
       const prediction = predictedLigand();
-      const { ligand, contacts, receptor } = pocket(data, prediction);
+      // Typed contacts need RDKit.js from its CDN; without it, distances only.
+      const typed = await typedContacts(data, prediction).catch((error) => {
+        console.warn("Typed contacts unavailable:", error);
+        return null;
+      });
+      if (!live) return;
+      const none = new Set<ContactType>();
+      const kindsOf = (row: number) => ({
+        experimental: typed?.experimental.get(row) ?? none,
+        predicted: typed?.predicted.get(row) ?? none,
+      });
+      const { ligand, contacts: near, receptor } = pocket(
+        data,
+        prediction,
+        new Set([
+          ...typed?.experimental.keys() ?? [],
+          ...typed?.predicted.keys() ?? [],
+        ]),
+      );
+      // A contact type one pose makes and the other does not is a change,
+      // even where both poses stay within the cutoff.
+      const contacts = near.map((c) => {
+        const { experimental, predicted } = kindsOf(c.row);
+        const change = [...experimental].some((k) => !predicted.has(k))
+          ? "Lost"
+          : [...predicted].some((k) => !experimental.has(k))
+          ? "Gained"
+          : c.change;
+        return { ...c, change };
+      });
       const camera = {
         target: coordinateBounds(data, Uint32Array.from(ligand))!.center as [
           number,
@@ -321,27 +418,42 @@ export const experiment: Experiment = {
           const button = document.createElement("button");
           button.type = "button";
           button.setAttribute("aria-pressed", "false");
+          const kinds = kindsOf(contact.row);
+          const named = (set: Set<ContactType>) =>
+            set.size
+              ? [...set].map((k) => KINDS[k][1]).join(", ")
+              : "no typed contact";
           button.setAttribute(
             "aria-label",
             `${contact.name}, ${change}, experimental ${
               contact.experimental.toFixed(2)
-            } Å, predicted ${contact.predicted.toFixed(2)} Å`,
+            } Å, ${named(kinds.experimental)}, predicted ${
+              contact.predicted.toFixed(2)
+            } Å, ${named(kinds.predicted)}`,
           );
+          const cell = (text: string, className = "") => {
+            const span = document.createElement("span");
+            span.textContent = text;
+            span.className = className;
+            button.append(span);
+            return span;
+          };
+          cell(contact.name);
           for (
-            const value of [
-              contact.name,
-              contact.experimental.toFixed(2),
-              contact.predicted.toFixed(2),
-              change,
-            ]
+            const [distance, set] of [
+              [contact.experimental, kinds.experimental],
+              [contact.predicted, kinds.predicted],
+            ] as const
           ) {
-            const cell = document.createElement("span");
-            cell.textContent = value;
-            if (value === change) {
-              cell.className = `pose-${change.toLowerCase()}`;
-            }
-            button.append(cell);
+            const span = cell(distance.toFixed(2));
+            if (!set.size) continue;
+            const tags = document.createElement("small");
+            tags.className = "pose-kinds";
+            tags.textContent = [...set].map((k) => KINDS[k][0]).join(" ");
+            tags.title = named(set);
+            span.append(tags);
           }
+          cell(change, `pose-${change.toLowerCase()}`);
           button.onclick = () => choose(contact.row);
           buttons.set(contact.row, button);
           results.append(button);
@@ -359,7 +471,11 @@ export const experiment: Experiment = {
       });
       status.textContent = `${contacts.length} residues within ${
         cutoff.toFixed(1)
-      } Å of either pose (minimum heavy-atom distance). Pick a residue to highlight it.`;
+      } Å of either pose (minimum heavy-atom distance)${
+        typed
+          ? ", or in a typed contact with it. Under each distance: HB hydrogen bond, SB salt bridge, π stacking, π+ π–cation, X halogen bond, HP hydrophobic. A type one pose makes and the other lacks counts as lost or gained."
+          : ". Typed contacts could not load (RDKit.js)."
+      } Pick a residue to highlight it.`;
       draw();
     }).catch((error) => {
       if (live) status.textContent = String(error);

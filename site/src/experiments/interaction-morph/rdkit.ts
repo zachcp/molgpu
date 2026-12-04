@@ -17,7 +17,7 @@ export interface RDKitMol {
   is_valid(): boolean;
   get_smiles(): string;
   get_json(): string;
-  get_substruct_matches(query: RDKitMol): string;
+  get_substruct_matches(query: RDKitMol, details?: string): string;
   set_new_coords(useCoordGen: boolean): boolean;
   delete(): void;
 }

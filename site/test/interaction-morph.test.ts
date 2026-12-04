@@ -10,6 +10,7 @@ import {
   buildLigand,
   ligandMolblock,
   ligandRows,
+  reposeLigand,
 } from "../src/experiments/interaction-morph/ligand.ts";
 import {
   HBOND,
@@ -185,6 +186,69 @@ Deno.test("contacts find PLIP's on two more BindView cases, up to its documented
     buildLigand(RDKit, ca2, { comp: "CEL", chain: "A", seq: "701" }),
   ).filter((c) => c.type === "hbond").map((c) => c.key);
   assertEquals([...new Set(hbonds)], ["A:THR199"]);
+});
+
+Deno.test("a docked pose of the same ligand takes its coordinates atom by atom", async () => {
+  const RDKit = await loadRDKit();
+  const data = await structureFromBcif(
+    await read("../assets/ligand-pose/8eye.bcif"),
+  );
+  const ligand = buildLigand(RDKit, data, {
+    comp: "X4I",
+    chain: "A",
+    seq: "1106",
+  });
+  // The crystal's own atoms, listed backwards, come back in place: of the
+  // symmetric matches (its fluorophenyl rings), the nearest one.
+  const self = reposeLigand(
+    RDKit,
+    data,
+    ligand,
+    ligandMolblock(data, [...ligand.rows].reverse()),
+  );
+  for (let i = 0; i < ligand.xyz.length; i++) {
+    assertAlmostEquals(self.xyz[i], ligand.xyz[i], 1e-3);
+  }
+  // DiffDock lists the atoms in another order; matched by graph, every bond
+  // of the crystal's is a bond length in the docked pose.
+  const docked = JSON.parse(
+    await text("../assets/ligand-pose/x4i-diffdock.json"),
+  ) as { elements: number[]; positions: number[][]; bonds: number[][] };
+  const pad = (v: string | number, w: number) => String(v).padStart(w);
+  const symbol = { 6: "C", 7: "N", 8: "O", 9: "F" } as Record<number, string>;
+  const molblock = [
+    "x4i",
+    "  test",
+    "",
+    `${pad(docked.elements.length, 3)}${
+      pad(docked.bonds.length, 3)
+    }  0  0  0  0  0  0  0  0999 V2000`,
+    ...docked.positions.map((p, i) =>
+      p.map((v) => pad(v.toFixed(4), 10)).join("") +
+      ` ${
+        symbol[docked.elements[i]].padEnd(3)
+      } 0  0  0  0  0  0  0  0  0  0  0  0`
+    ),
+    ...docked.bonds.map(([a, b, o]) =>
+      `${pad(a + 1, 3)}${pad(b + 1, 3)}${pad(o, 3)}  0`
+    ),
+    "M  END",
+  ].join("\n");
+  const moved = reposeLigand(RDKit, data, ligand, molblock);
+  for (const { a, b } of ligand.bonds) {
+    const d = Math.hypot(
+      ...[0, 1, 2].map((k) => moved.xyz[3 * a + k] - moved.xyz[3 * b + k]),
+    );
+    assert(d > 1.1 && d < 1.6, `bond ${a}-${b} is ${d.toFixed(2)} Å`);
+  }
+  // It is a different pose: some atom moved more than 1 Å.
+  assert(
+    [...Array(ligand.names.length).keys()].some((i) =>
+      Math.hypot(
+        ...[0, 1, 2].map((k) => moved.xyz[3 * i + k] - ligand.xyz[3 * i + k]),
+      ) > 1
+    ),
+  );
 });
 
 Deno.test("the morph keeps the same points from crystal to a clear diagram", async () => {

@@ -238,3 +238,52 @@ export function buildLigand(
     mol.delete();
   }
 }
+
+/**
+ * `ligand` in another pose of the same molecule, such as a docked one, given
+ * as a molblock. RDKit.js matches the structure's ligand onto it by graph, so
+ * atom `i` keeps its name, row and typing and takes the pose's coordinates;
+ * contacts can then be typed against the same receptor. Throws when the pose
+ * is another molecule.
+ */
+export function reposeLigand(
+  RDKit: RDKitModule,
+  data: StructureData,
+  ligand: Ligand,
+  pose: string,
+): Ligand {
+  const query = RDKit.get_mol(ligandMolblock(data, [...ligand.rows]));
+  const target = RDKit.get_mol(pose);
+  try {
+    if (!query?.is_valid() || !target?.is_valid()) {
+      throw new Error("RDKit.js could not read the pose");
+    }
+    const coords = (JSON.parse(target.get_json()) as RDKitJson).molecules[0]
+      .conformers[0].coords;
+    // Of the symmetric matches (a ring flipped), the one nearest the
+    // structure's atoms, so names stay where the crystal has them.
+    const spread = (match: number[]) =>
+      match.reduce(
+        (sum, k, i) =>
+          sum + [0, 1, 2].reduce(
+            (s, d) => s + (coords[k][d] - ligand.xyz[3 * i + d]) ** 2,
+            0,
+          ),
+        0,
+      );
+    const matches = (JSON.parse(
+      target.get_substruct_matches(query, JSON.stringify({ uniquify: false })),
+    ) as { atoms: number[] }[]).map((m) => m.atoms);
+    if (!matches.length || coords.length !== matches[0].length) {
+      throw new Error("The pose is not the same molecule as the ligand");
+    }
+    const match = matches.reduce((a, b) => spread(b) < spread(a) ? b : a);
+    return {
+      ...ligand,
+      xyz: Float64Array.from(match.flatMap((k) => coords[k].slice(0, 3))),
+    };
+  } finally {
+    query?.delete();
+    target?.delete();
+  }
+}
