@@ -11,6 +11,10 @@ import type { Ligand } from "./ligand.ts";
 export const HBOND = 3.5, SALT = 4.0, GREASY = 4.0;
 export const STACK = 5.5, STACK_ANGLE = 30, OFF_AXIS = 2.0, CATION = 6.0;
 export const HALOGEN = 4.0, HALOGEN_ANGLE = 135;
+/** Å from a metal at which a ligand or residue atom holds it (BindView). */
+export const METAL = 3.0;
+/** Metal ions by atomic number: Na Mg K Ca Mn Fe Co Ni Cu Zn Cd Hg. */
+const METALS = new Set([11, 12, 19, 20, 25, 26, 27, 28, 29, 30, 48, 80]);
 const HALOGEN_AT_ACCEPTOR = [90, 150] as const;
 const REACH = 8.0;
 
@@ -325,17 +329,25 @@ export function ligandContacts(
   // Partners, and the polar atoms that make a carbon not greasy.
   const byResidue = new Map<number, number[]>();
   const polar: V3[] = [];
+  const metals: V3[] = [];
   for (const row of activeAtoms(data)) {
     if (atoms.element[row] <= 1) continue;
     const p = at(row);
     if (norm(sub(p, centre)) > extent + REACH + 4) continue;
     if (atoms.element[row] === 7 || atoms.element[row] === 8) polar.push(p);
+    if (METALS.has(atoms.element[row])) metals.push(p);
     const r = atoms.residue[row];
     if (own.has(r) || !AMINO.has(residues.comp[r])) continue;
     const list = byResidue.get(r);
     if (list) list.push(row);
     else byResidue.set(r, [row]);
   }
+  // BindView: two atoms that both lie within 3.0 Å of one metal hold it
+  // between them, about 3 Å apart; that is no hydrogen bond.
+  const shareMetal = (i: number, row: number) =>
+    metals.some((m) =>
+      norm(sub(m, xyz[i])) <= METAL && norm(sub(m, at(row))) <= METAL
+    );
   const greasy = (row: number) =>
     atoms.element[row] === 6 && !polar.some((q) => norm(sub(q, at(row))) < 1.7);
   const ligGreasy = [...Array(n).keys()].filter((i) =>
@@ -395,7 +407,8 @@ export function ligandContacts(
       heavy.forEach((row, j) => {
         const e = atoms.element[row];
         if (
-          (e !== 7 && e !== 8) || dist[i][j] > HBOND || salted.has(`${i}:${j}`)
+          (e !== 7 && e !== 8) || dist[i][j] > HBOND ||
+          salted.has(`${i}:${j}`) || shareMetal(i, row)
         ) return;
         const atom = atoms.name[row];
         const gives = (atom === "N" && name !== "PRO") ||

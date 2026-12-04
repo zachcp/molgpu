@@ -11,7 +11,10 @@ import {
   ligandMolblock,
   ligandRows,
 } from "../src/experiments/interaction-morph/ligand.ts";
-import { ligandContacts } from "../src/experiments/interaction-morph/contacts.ts";
+import {
+  HBOND,
+  ligandContacts,
+} from "../src/experiments/interaction-morph/contacts.ts";
 import { fitPose } from "../src/experiments/interaction-morph/layout.ts";
 import {
   BEAT,
@@ -136,6 +139,52 @@ Deno.test("contacts follow BindView's distance rules against the PLIP oracle", a
   expected.add("hydrophobic|PHE811");
   assertEquals([...ours].sort(), [...expected].sort());
   assertEquals(contacts.length, 18);
+});
+
+Deno.test("contacts find PLIP's on two more BindView cases, up to its documented differences", async () => {
+  const RDKit = await loadRDKit();
+  for (
+    const [file, table, site] of [
+      ["1u72", "dhfr_methotrexate", { comp: "MTX", chain: "A", seq: "188" }],
+      ["1oq5", "ca2_celecoxib", { comp: "CEL", chain: "A", seq: "701" }],
+    ] as const
+  ) {
+    const data = await structureFromBcif(
+      await read(`fixtures/interaction-morph/${file}.bcif`),
+    );
+    const contacts = ligandContacts(data, buildLigand(RDKit, data, site));
+    const ours = new Set(
+      contacts.map((c) => `${c.type}|${c.key.split(":")[1]}`),
+    );
+    // BindView (docs/reference.md): no water bridges, and no hydrogen bond
+    // beyond 3.5 Å, where PLIP measures after placing hydrogens.
+    const expected = (await text(
+      `fixtures/interaction-morph/${table}.interactions.tsv`,
+    )).trim().split("\n").slice(1).map((line) => line.split("\t"))
+      .filter(([type, , , , , , , distance]) =>
+        type !== "water_bridge" &&
+        !(type === "hbond" && Number(distance) > HBOND)
+      ).map(([type, number, name]) => `${type}|${name}${number}`);
+    for (const key of expected) assert(ours.has(key), `${file}: no ${key}`);
+    // Extras are only what BindView documents: hydrogen bonds without an
+    // angle test, and hydrophobic contacts that are not pruned.
+    for (const key of ours) {
+      assert(
+        expected.includes(key) || /^(hbond|hydrophobic)\|/.test(key),
+        `${file}: unexpected ${key}`,
+      );
+    }
+  }
+  // 1OQ5: His94, His96 and His119 hold the zinc with celecoxib's
+  // sulfonamide, about 3 Å from it; sharing a metal is no hydrogen bond.
+  const ca2 = await structureFromBcif(
+    await read("fixtures/interaction-morph/1oq5.bcif"),
+  );
+  const hbonds = ligandContacts(
+    ca2,
+    buildLigand(RDKit, ca2, { comp: "CEL", chain: "A", seq: "701" }),
+  ).filter((c) => c.type === "hbond").map((c) => c.key);
+  assertEquals([...new Set(hbonds)], ["A:THR199"]);
 });
 
 Deno.test("the morph keeps the same points from crystal to a clear diagram", async () => {
