@@ -3,8 +3,10 @@ import { where } from "@molgpu/select";
 import {
   activeAtoms,
   BOND_FLAGS,
+  type ContactType,
   coordinateBounds,
   createStructure,
+  ligandContacts,
   type StructureData,
 } from "@molgpu/table";
 import {
@@ -28,10 +30,7 @@ import {
   ligandMolblock,
   reposeLigand,
 } from "./interaction-morph/ligand.ts";
-import {
-  type ContactType,
-  ligandContacts,
-} from "./interaction-morph/contacts.ts";
+import { contactLigand } from "./interaction-morph/contacts.ts";
 
 const selector = "#ligand-pose-viewport";
 const cutoff = 4;
@@ -69,7 +68,7 @@ async function typedContacts(data: StructureData, prediction: StructureData) {
   );
   const byResidue = (lig: typeof ligand): Kinds => {
     const kinds: Kinds = new Map();
-    for (const c of ligandContacts(data, lig)) {
+    for (const c of ligandContacts(data, contactLigand(lig))) {
       const set = kinds.get(c.residue) ?? new Set();
       set.add(c.type);
       kinds.set(c.residue, set);

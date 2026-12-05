@@ -12,10 +12,7 @@ import {
   ligandRows,
   reposeLigand,
 } from "../src/experiments/interaction-morph/ligand.ts";
-import {
-  HBOND,
-  ligandContacts,
-} from "../src/experiments/interaction-morph/contacts.ts";
+import { ligandContacts } from "../src/experiments/interaction-morph/contacts.ts";
 import { fitPose } from "../src/experiments/interaction-morph/layout.ts";
 import {
   BEAT,
@@ -164,7 +161,8 @@ Deno.test("contacts find PLIP's on two more BindView cases, up to its documented
     )).trim().split("\n").slice(1).map((line) => line.split("\t"))
       .filter(([type, , , , , , , distance]) =>
         type !== "water_bridge" &&
-        !(type === "hbond" && Number(distance) > HBOND)
+        // BindView's (and PLIP's) hydrogen-bond cutoff, Å.
+        !(type === "hbond" && Number(distance) > 3.5)
       ).map(([type, number, name]) => `${type}|${name}${number}`);
     for (const key of expected) assert(ours.has(key), `${file}: no ${key}`);
     // Extras are only what BindView documents: hydrogen bonds without an

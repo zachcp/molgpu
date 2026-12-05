@@ -7,6 +7,11 @@ for the procedure.
 
 ## [Unreleased]
 
+- Add experimental `ligandContacts` and `interfaceContacts`: typed
+  protein–ligand and protein–protein contacts by BindView's distance rules, with
+  `ContactLigand` (the ligand's chemistry, passed in as data), `LigandContact`,
+  `InterfaceContact` and `ContactType`.
+
 - Clarify package examples, generated API documentation and data contracts;
   remove internal work-tracking shorthand from published documentation.
 

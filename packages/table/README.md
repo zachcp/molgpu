@@ -210,6 +210,12 @@ Element identity exports:
 | `StructureData`           | stable       | Validated, identity-branded structure value accepted by every other package.                                                       |
 | `bondTopology`            | experimental | Explicit bonds, or distance-inferred covalent bonds cached per position revision and policy.                                       |
 | `spatialGrid`             | experimental | Uniform spatial hash over packed positions for neighbour queries within one cell size, optionally partitioned.                     |
+| `ligandContacts`          | experimental | Typed protein–ligand contacts by BindView's distance rules; the caller passes the ligand's chemistry (no toolkit needed).          |
+| `interfaceContacts`       | experimental | The same contact rules residue to residue across two sets of chains (author ids).                                                  |
+| `ContactLigand`           | experimental | Input to `ligandContacts`: structure rows, pose, atomic numbers, bonds, implicit hydrogens, charges, aromaticity and rings.        |
+| `LigandContact`           | experimental | One ligand contact: type, residue row, protein site rows, ligand atom indices and distance.                                        |
+| `InterfaceContact`        | experimental | One interface contact: type, both residue rows and site rows, and distance.                                                        |
+| `ContactType`             | experimental | `"saltbridge"`, `"hbond"`, `"pi_stacking"`, `"pi_cation"`, `"halogen"` or `"hydrophobic"`.                                         |
 | `traceTable`              | experimental | Segmented polymer trace (guide points, tangent/normal/binormal frames, runs) for a selection.                                      |
 | `secondaryStructureTrace` | experimental | Per-sample direction vectors, helix/sheet/coil labels and block-boundary flags over a `Trace`.                                     |
 | `SS_CODES`                | experimental | DSSP letters in `ssCode` order: 0 coil, H, B, E, G, I, T, S, P (reserved).                                                         |

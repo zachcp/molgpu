@@ -65,6 +65,13 @@ export {
 } from "./dihedrals.ts";
 export type { BackboneDihedrals } from "./dihedrals.ts";
 export { spatialGrid } from "./spatial-grid.ts";
+export { interfaceContacts, ligandContacts } from "./contacts.ts";
+export type {
+  ContactLigand,
+  ContactType,
+  InterfaceContact,
+  LigandContact,
+} from "./contacts.ts";
 export {
   createVolume,
   createVolumeGrid,

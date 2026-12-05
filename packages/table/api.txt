@@ -24,12 +24,20 @@ Bonds
   export interface Bonds { readonly count: number; readonly a: Uint32Array; readonly b: Uint32Array; /** 0 unknown, 1/2/3 multiplicity, 4 aromatic. */ readonly order: Uint8Array; readonly source: readonly ("explicit" | "inferred")[]; /** Bond type bits (see `BOND_FLAGS`); 0 is unknown. Inferred bonds are covalent | computed. */ readonly flags?: Uint8Array }
 Chains
   export interface Chains { readonly count: number; readonly model: Int32Array; readonly labelId: readonly string[]; readonly authId: readonly string[]; /** mmCIF label_entity_id. Absent when the source has none. */ readonly entityId?: readonly string[]; /** mmCIF _entity.type of the chain's entity, lower-cased ("polymer", "non-polymer", "water", "branched", ...); "" when unlisted. Absent with entityId. */ readonly entityType?: readonly string[]; /** Entity subtype as Mol* assigns it (entity_poly / pdbx_entity_branch type, else derived from the component: "polypeptide(L)", "oligosaccharide", "other", ...). Absent with entityId. */ readonly entitySubtype?: readonly string[] }
+ContactLigand
+  export interface ContactLigand { /** Structure row of each atom; the residues they belong to are not partners. */ readonly rows: ArrayLike<number>; /** Å, 3 per atom. */ readonly positions: ArrayLike<number>; /** * Atomic number per heavy atom. Pass no explicit hydrogens: neighbour counts * decide groups such as a carboxylate's terminal oxygens. */ readonly elements: ArrayLike<number>; /** * Bonds between atom indices, as a list like a toolkit's molecule rather * than `Bonds` columns. `order` 2 or more is a multiple bond, except * between two aromatic atoms of one ring. */ readonly bonds: readonly { readonly a: number; readonly b: number; readonly order: number }[]; /** * Implicit hydrogens per atom; donors carry at least one. Those on a * carboxylate's oxygens are ignored: acids count as ionized, as in BindView. */ readonly hydrogens: ArrayLike<number>; /** Formal charge per atom. */ readonly charges: ArrayLike<number>; /** Aromatic flag per atom: a boolean, or a nonzero number. */ readonly aromatic: ArrayLike<boolean | number>; /** Rings as atom indices in ring order (the smallest set, as toolkits give). */ readonly rings: readonly (readonly number[])[] }
+ContactType
+  export type ContactType = "saltbridge" | "hbond" | "pi_stacking" | "pi_cation" | "halogen" | "hydrophobic";
 ELEMENT_SYMBOL
   export const ELEMENT_SYMBOL: readonly string[];
 FrameSource
   export interface FrameSource { /** Decode frame `index`. Rejects with an `AbortError` when `signal` aborts. */ read(index: number, signal?: AbortSignal): Promise<TrajectoryFrame> }
 Instances
   export interface Instances { readonly count: number; readonly chain: Uint32Array; readonly operatorId: readonly string[]; readonly transform: Float64Array }
+InterfaceContact
+  export interface InterfaceContact { readonly type: ContactType; /** Residue row on the first side. */ readonly residue: number; /** Structure rows of the first side's site. */ readonly protein: readonly number[]; /** The second side's residue row and site rows. */ readonly partner: { readonly residue: number; readonly rows: readonly number[] }; /** Å, as measured between the sites. */ readonly distance: number }
+LigandContact
+  export interface LigandContact { readonly type: ContactType; /** Residue row of the protein partner. */ readonly residue: number; /** Structure rows of the protein site: an atom, a ring or a charged group. */ readonly protein: readonly number[]; /** Ligand atom indices of the ligand site. */ readonly ligand: readonly number[]; /** Å, as measured between the sites. */ readonly distance: number }
 Links
   export interface Links { readonly count: number; readonly a: Uint32Array; readonly b: Uint32Array; /** 0 unknown, 1/2/3/4 multiplicity. */ readonly order: Uint8Array; /** Bond type bits (see `BOND_FLAGS`); 0 is unknown. */ readonly flags: Uint8Array; /** Where the link came from: a chem_comp_bond template, or a struct_conn record. */ readonly source: readonly ("component" | "struct_conn")[] }
 MAX_VOLUME_SAMPLES
@@ -98,6 +106,10 @@ elementRadius
   export function elementRadius(atomicNumber: number): number;
 elementSymbolForAtomicNumber
   export function elementSymbolForAtomicNumber(atomicNumber: number): string;
+interfaceContacts
+  export function interfaceContacts(data: StructureData, first: readonly string[], second: readonly string[]): InterfaceContact[];
+ligandContacts
+  export function ligandContacts(data: StructureData, lig: ContactLigand): LigandContact[];
 residueKey
   export function residueKey(data: StructureData, row: number): string;
 sampleVolume
