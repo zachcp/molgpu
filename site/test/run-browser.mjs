@@ -2462,3 +2462,143 @@ Deno.test("interaction morph scrubs 1T46 and 1EVE from 3D to a diagram", async (
     await server.close();
   }
 });
+
+for (const deviceScaleFactor of [1, 2]) {
+  Deno.test(`predicted contact map links pair selection and WebGPU picking at ${deviceScaleFactor}×`, async () => {
+    const root = fromFileUrl(new URL("../", import.meta.url));
+    const server = await createServer({
+      root,
+      configFile: `${root}vite.config.mjs`,
+      server: { host: "127.0.0.1", port: 5193, strictPort: true },
+    });
+    let browser;
+    try {
+      await server.listen();
+      browser = await chromium.launch({
+        channel: "chrome",
+        args: webgpuBrowserArgs,
+      });
+      const page = await browser.newPage({
+        viewport: { width: 1280, height: 900 },
+        deviceScaleFactor,
+      });
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(String(error)));
+      page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+      });
+      await page.goto("http://127.0.0.1:5193/#experiments/contact-map");
+      const map = page.locator(".contact-plot canvas");
+      const structure = page.locator(
+        '#contact-map-viewport[data-webgpu="ready"] canvas',
+      );
+      const status = page.locator("#contact-map-selection");
+      await structure.waitFor();
+      const box = await map.boundingBox();
+      const clickCell = (row, col) =>
+        map.click({
+          position: {
+            x: box.width * (col + 0.5) / 80,
+            y: box.height * (row + 0.5) / 80,
+          },
+        });
+      const readPixel = (position) =>
+        map.evaluate(
+          (canvas, [x, y]) =>
+            Array.from(canvas.getContext("2d").getImageData(x, y, 1, 1).data),
+          position,
+        );
+      // Raw RR source record: 61 78 0 8 0.88456. The PDB author IDs
+      // are not the 1-based sequence indices used in the prediction.
+      const pairPixel = await readPixel([77, 60]);
+      assertEquals(pairPixel[3], 255);
+      assertEquals(await readPixel([60, 77]), pairPixel);
+      assert(
+        await readPixel([60, 61]).then((pixel) => pixel[0] < pairPixel[0]),
+      );
+      await clickCell(77, 60);
+      assertEquals(
+        await status.textContent(),
+        "Row: VAL 154 · Column: ALA 137 · Score: 0.88456.",
+      );
+      await clickCell(60, 77);
+      assertEquals(
+        await status.textContent(),
+        "Row: ALA 137 · Column: VAL 154 · Score: 0.88456.",
+      );
+      const viewport = await structure.boundingBox();
+      const deadline = performance.now() + 20_000;
+      let markers;
+      do {
+        markers = await page.evaluate(async (png) => {
+          const bitmap = await createImageBitmap(
+            new Blob([Uint8Array.from(png)]),
+          );
+          const { width, height } = bitmap;
+          const context = new OffscreenCanvas(width, height).getContext("2d");
+          context.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          const { data } = context.getImageData(0, 0, width, height);
+          const colors = [[0, 0, 0], [0, 0, 0]];
+          for (let i = 0; i < data.length; i += 4) {
+            const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+            const sum = g > 140 && g > r + 55 && b > r + 35
+              ? colors[0]
+              : r > 165 && r > g + 35 && g > b + 35
+              ? colors[1]
+              : null;
+            if (sum) {
+              sum[0]++;
+              sum[1] += i / 4 % width;
+              sum[2] += Math.floor(i / 4 / width);
+            }
+          }
+          return colors.map(([count, x, y]) =>
+            count > 15 ? [x / count / width, y / count / height] : null
+          );
+        }, Array.from(await structure.screenshot()));
+      } while (markers.includes(null) && performance.now() < deadline);
+      assert(
+        markers.every(Boolean),
+        "both selected endpoints are visible on the structure",
+      );
+      const [x, y] = markers[1];
+      await page.mouse.click(
+        viewport.x + x * viewport.width,
+        viewport.y + y * viewport.height,
+      );
+      await page.waitForFunction(
+        () =>
+          /^Row: [A-Z]{3} \d+\.$/.test(
+            document.querySelector("#contact-map-selection").textContent,
+          ),
+        null,
+        { timeout: 5000 },
+      );
+      assertEquals(await status.textContent(), "Row: VAL 154.");
+      assertEquals(await page.locator(".contact-marker-row").isVisible(), true);
+      assertEquals(
+        await page.locator(".contact-marker-column").isVisible(),
+        false,
+      );
+      await clickCell(60, 64);
+      assertStringIncludes(await status.textContent(), "Not scored");
+      await map.press("ArrowRight");
+      assertStringIncludes(await status.textContent(), "Score: 0.24303");
+      await map.press("Escape");
+      assertEquals(await status.textContent(), "No residue selected.");
+      assertEquals(
+        await page.locator(".contact-marker-row").isVisible(),
+        false,
+      );
+      await page.getByRole("main").getByRole("link", { name: "Experiments" })
+        .click();
+      await page.getByRole("link", { name: "Predicted contact map" }).waitFor();
+      assertEquals(await structure.count(), 0);
+      assertEquals(errors, [], "no page or uncaptured WebGPU errors");
+    } finally {
+      await browser?.close();
+      await server.close();
+    }
+  });
+}

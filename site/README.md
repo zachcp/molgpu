@@ -149,6 +149,28 @@ are test oracles. Around a peptide and on an antibody interface, a residue's
 fill is its chemistry and its outline, sticks and cartoon are coloured by the
 chain group it comes from, named in a legend. (Canvas labels name chains by id:
 Greek letters do not draw with the bundled text renderer.)
+`#experiments/contact-map` links an 80 × 80 predicted contact map to the crystal
+structure of the biotin carrier domain (1BDO chain A). Select a cell to
+highlight both Cα endpoints, or pick a Cα bead to select its row. Arrow keys
+move the map selection; Escape clears it. Missing near-diagonal scores are not
+zeros.
+
+`assets/contact-map/1bdo.bcif` is from
+[RCSB PDB](https://models.rcsb.org/1bdo.bcif) (PDB archive data, CC0).
+`1bdo-pdnet.json` contains the unchanged numeric scores from the
+[DISTEVAL PSICOV `1bdoA.rr` example](http://deep.cs.umsl.edu/disteval/static/data/psicov150/contacts/1bdoA.rr)
+for [PDNET-Contact](https://doi.org/10.1038/s41598-020-70181-0). It retains the
+sequence and the last column of the CASP RR records, in upper-triangular order:
+row `i` begins at column `i + 5`, and the display mirrors it. These are model
+scores for a contact within 8 Å (Cβ, or Cα for glycine), not measured distances.
+No model runs in the site.
+
+The prototype keeps this one matrix local to the site. It joins 1-based fixture
+positions to the existing polymer trace's `labelSeq` values and checks residue
+identity before enabling picking. This is not a general sequence aligner. A
+second dataset should drive any shared contract, including how to represent
+unmapped positions or multi-chain axes; row reductions and contact arcs can be
+evaluated separately without changing the matrix format.
 
 `#experiments/pluck` treats a protein's Cα trace as an illustrative string. Its
 protein picker reuses the gallery's local crambin, P450, inhibitor-complex and

@@ -11,7 +11,13 @@ import {
   useState,
   wrap,
 } from "@use-gpu/live";
-import { AutoCanvas, getGPUAdapter, mountGPUDevice } from "@use-gpu/webgpu";
+import {
+  AutoCanvas,
+  type AutoCanvasProps,
+  DOMEvents,
+  getGPUAdapter,
+  mountGPUDevice,
+} from "@use-gpu/webgpu";
 import {
   AmbientLight,
   DeviceContext,
@@ -20,8 +26,9 @@ import {
   LinearRGB,
   OrbitCamera,
   Pass,
+  PickingTarget,
 } from "@use-gpu/workbench";
-import { Queue } from "@use-gpu/frame";
+import { CursorProvider, Queue } from "@use-gpu/frame";
 import {
   type ActionMap,
   ORBIT_CONTROLS_DEFAULT,
@@ -56,6 +63,8 @@ type ViewerOptions = {
   /** Figure mode: ground plane, SSAO and (optionally) a shadow-mapped key light. */
   figure?: FigureStage;
   picking?: boolean;
+  /** Use one picking texel per CSS pixel instead of AutoCanvas's half-size target. */
+  fullResolutionPicking?: boolean;
   /** use.gpu environment preset; "none" keeps the slot so switching is a shader change. */
   environment?: "none" | "park" | "pisa" | "road" | "field";
   /**
@@ -307,6 +316,9 @@ const ViewerRoot = (initial: ViewerState) => {
   const [state, update] = useState(initial);
   updates.set(initial.host, update);
   const { host, data, scene, camera, options } = state;
+  const ViewerCanvas = options.fullResolutionPicking
+    ? FullPickingCanvas
+    : AutoCanvas;
   const started = useMemo(() => performance.now(), [initial.host]);
   useResource(() => {
     const element = document.querySelector<HTMLElement>(initial.host);
@@ -329,7 +341,7 @@ const ViewerRoot = (initial: ViewerState) => {
       }
       return null;
     },
-    children: use(AutoCanvas, {
+    children: use(ViewerCanvas, {
       selector: host,
       samples: 4,
       backgroundColor: options.figure
@@ -437,6 +449,29 @@ const ViewerRoot = (initial: ViewerState) => {
             : use(OrbitControls, { ...controls, children: pass(false) });
         })(),
       ],
+    }),
+  });
+};
+
+const FullPickingCanvas = ({ children, ...props }: AutoCanvasProps) =>
+  use(AutoCanvas, {
+    ...props,
+    picking: false,
+    events: false,
+    children: use(FullPickingEvents, { host: props.selector, children }),
+  });
+
+const FullPickingEvents = (
+  { host, children }: { host: string; children: LiveElement },
+) => {
+  const element = document.querySelector<HTMLCanvasElement>(`${host} canvas`)!;
+  // Keep AutoCanvas's native picking/event wiring but avoid aliasing nearby
+  // beads into the same half-resolution picking texel.
+  return use(PickingTarget, {
+    resolution: 1,
+    children: use(DOMEvents, {
+      element,
+      children: use(CursorProvider, { element, children }),
     }),
   });
 };
