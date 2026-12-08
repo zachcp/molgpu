@@ -61,16 +61,31 @@ const HOVER = [1, 0.42, 0.78, 1] as const;
 type Metric =
   | "conditional"
   | "structure"
+  | "chosen-structure"
+  | "chosen-conditional"
   | "certainty"
   | "activation"
   | "neighbors";
 const METRICS: Record<Metric, string> = {
   conditional: "P(native | sequence)",
   structure: "P(native | backbone)",
+  "chosen-structure": "P(chosen aa | backbone)",
+  "chosen-conditional": "P(chosen aa | sequence)",
   certainty: "Certainty (1 − entropy)",
   activation: "Forward-pass step (|activation|)",
   neighbors: "Neighbour graph of hovered residue",
 };
+/** What each chosen-amino-acid metric's decode was given, for its caption. */
+const CONDITIONING: Partial<Record<Metric, string>> = {
+  "chosen-structure":
+    "backbone-only decode: the model sees N, CA, C and O coordinates and no amino acids",
+  "chosen-conditional":
+    "conditional decode: each residue sees the backbone and the native amino acid at every other position, never its own",
+};
+/** Three-letter names of the 20 standard letters; X (unknown) is not offered. */
+const NAMES =
+  "Ala Cys Asp Glu Phe Gly His Ile Lys Leu Met Asn Pro Gln Arg Ser Thr Val Trp Tyr"
+    .split(" ");
 
 /** Which part of the model the page walks through. */
 type Mode = "full" | "encoder" | "sequence";
@@ -92,16 +107,21 @@ class Store {
   metric: Metric = "conditional";
   mode: Mode = "full";
   step = 0;
+  /** Alphabet index of the amino acid the chosen-aa metrics colour by; C by default. */
+  letter = PROTEIN_MPNN_ALPHABET.indexOf("C");
   version = 0;
   #listeners = new Set<() => void>();
   update(
-    patch: Partial<Pick<Store, "hovered" | "metric" | "mode" | "step">>,
+    patch: Partial<
+      Pick<Store, "hovered" | "metric" | "mode" | "step" | "letter">
+    >,
   ): void {
     if (
       (patch.hovered ?? this.hovered) === this.hovered &&
       (patch.metric ?? this.metric) === this.metric &&
       (patch.mode ?? this.mode) === this.mode &&
-      (patch.step ?? this.step) === this.step
+      (patch.step ?? this.step) === this.step &&
+      (patch.letter ?? this.letter) === this.letter
     ) return;
     Object.assign(this, patch);
     this.version++;
@@ -148,14 +168,28 @@ const stepNorms = (run: MpnnRun, step: number) => {
   return out;
 };
 
+/** P(letter) at model position i from the decode a chosen-aa metric reads. */
+const chosenProbability = (
+  run: MpnnRun,
+  metric: Metric,
+  i: number,
+  letter: number,
+) =>
+  Math.exp(
+    (metric === "chosen-structure" ? run.structureOnly : run.conditional)
+      .logProbs[i * LETTERS + letter],
+  );
+
 /** The metric of model position i, in [0, 1]. */
 const metricValue = (
   run: MpnnRun,
   metric: Metric,
   i: number,
   step: number,
+  letter: number,
 ) => {
   if (metric === "activation") return stepNorms(run, step)[i];
+  if (CONDITIONING[metric]) return chosenProbability(run, metric, i, letter);
   const native = run.input.sequence[i];
   if (metric === "conditional") {
     return Math.exp(run.conditional.logProbs[i * LETTERS + native]);
@@ -174,6 +208,7 @@ const atomColors = (
   metric: Metric,
   step: number,
   hovered: number,
+  letter: number,
 ) => {
   const { atoms } = data.topology;
   const colors = new Float32Array(atoms.count * 4);
@@ -195,7 +230,8 @@ const atomColors = (
     const i = run.position[atoms.residue[atom]];
     let color = OTHER;
     if (i >= 0) {
-      color = cache.get(i) ?? ramp(metricValue(run, metric, i, step));
+      color = cache.get(i) ??
+        ramp(metricValue(run, metric, i, step, letter));
       cache.set(i, color);
     }
     colors.set(color, 4 * atom);
@@ -231,14 +267,15 @@ const Stage: LC<{
   const { metric, hovered, mode } = store;
   const step = metric === "activation" ? store.step : -1;
   const center = metric === "neighbors" ? hovered : -1;
+  const letter = CONDITIONING[metric] ? store.letter : -1;
   const color = useMemo(
     () =>
       annotation(
         "atom",
         COLOR,
-        atomColors(data, run, metric, step, center),
+        atomColors(data, run, metric, step, center, letter),
       ),
-    [data, run, metric, step, center],
+    [data, run, metric, step, center, letter],
   );
   // The encoder sees only N, CA, C and O, so encoder mode shows those atoms
   // instead of side chains.
@@ -517,6 +554,8 @@ const STYLE = `
   .mpnn-side select { flex: 1; min-width: 0; }
   .mpnn-layout select { font: inherit; color: inherit; background: #15213a; border: 1px solid #33476a; border-radius: 4px; padding: .15rem .3rem; max-width: 100%; }
   .mpnn-stats { color: #93a4bf; margin: .4rem 0; line-height: 1.4; }
+  .mpnn-ramp { display: flex; gap: .35rem; align-items: center; color: #93a4bf; font-size: .75rem; }
+  .mpnn-ramp i { flex: 1; height: 8px; border-radius: 2px; background: linear-gradient(90deg, rgb(77 87 140), rgb(87 148 153), rgb(230 209 153)); }
   .mpnn-residue { font-size: 1.05rem; font-weight: 600; margin: .5rem 0 .2rem; }
   .mpnn-legend { display: flex; gap: .8rem; color: #93a4bf; margin-bottom: .25rem; }
   .mpnn-legend i { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .25rem; vertical-align: -1px; }
@@ -606,6 +645,16 @@ const SIDE = `
     `<option value="${value}">${label}</option>`
   ).join("")
 }</select></label>
+  <div data-chosen hidden>
+    <label>Amino acid <select data-letter-picker aria-label="Amino acid">${
+  NAMES.map((name, a) =>
+    `<option value="${a}">${PROTEIN_MPNN_ALPHABET[a]} · ${name}</option>`
+  ).join("")
+}</select></label>
+    <p class="mpnn-stats" data-chosen-caption></p>
+    <div class="mpnn-ramp" aria-hidden="true"><span>0</span><i></i><span>1</span></div>
+    <p class="mpnn-stats" data-chosen-readout></p>
+  </div>
   <p class="mpnn-stats" data-stats>Loading…</p>
   <div data-residue><p class="mpnn-stats">Hover a residue.</p></div>`;
 
@@ -746,9 +795,41 @@ export const experiment: Experiment = {
     }
     metricPicker.onchange = () =>
       store.update({ metric: metricPicker.value as Metric });
+    const letterPicker = $<HTMLSelectElement>("[data-letter-picker]");
+    letterPicker.value = String(store.letter);
+    letterPicker.onchange = () =>
+      store.update({ letter: Number(letterPicker.value) });
+    const chosen = $<HTMLElement>("[data-chosen]");
+    const chosenCaption = $<HTMLElement>("[data-chosen-caption]");
+    const chosenReadout = $<HTMLElement>("[data-chosen-readout]");
 
     let data: StructureData | null = null;
+    /** Label the chosen-aa colouring and read out its value at the hovered residue. */
+    const showChosen = () => {
+      const conditioning = CONDITIONING[store.metric];
+      chosen.hidden = !conditioning;
+      if (!conditioning) return;
+      const name = NAMES[store.letter];
+      chosenCaption.textContent =
+        `Colour: P(${name}) at each residue, 0 to 1, ` +
+        `read from the model's existing ${conditioning}. ` +
+        `A reference readout of this structure, not a design or mutation score.`;
+      host.dataset.letter = PROTEIN_MPNN_ALPHABET[store.letter];
+      if (!run || !data || store.hovered < 0) {
+        chosenReadout.textContent = "";
+        return;
+      }
+      const row = run.input.residues[store.hovered];
+      const { residues } = data.topology;
+      chosenReadout.innerHTML = `${residues.comp[row]} ${
+        residues.authSeq[row]
+      }: P(${name}) = <output data-chosen-value>${
+        chosenProbability(run, store.metric, store.hovered, store.letter)
+          .toFixed(4)
+      }</output>`;
+    };
     const unsubscribe = store.subscribe(() => {
+      showChosen();
       if (!run || !data || store.hovered < 0) return;
       residue.innerHTML = residuePanel(data, run, store.hovered);
       host.dataset.hovered = String(store.hovered);
