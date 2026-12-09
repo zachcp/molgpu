@@ -1814,7 +1814,9 @@ Deno.test("site landing page and maintained gallery routes", async () => {
       await page.locator("#experiment-canvas").getAttribute("data-recovery"),
     );
     assert(recovery > 0.3 && recovery <= 1, `native recovery ${recovery}`);
-    // Dense flows scroll locally; the page, controls and probability strips fit.
+    // Dense flows scroll locally; the page, controls and probability strips fit,
+    // including the amino-acid picker a chosen-aa colour shows.
+    await page.selectOption("[data-metric]", "chosen-conditional");
     for (const width of [1280, 761, 760, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForFunction(() =>
@@ -1861,6 +1863,75 @@ Deno.test("site landing page and maintained gallery routes", async () => {
     await page.waitForSelector('#experiment-canvas[data-hovered="40"]');
     assertEquals(await page.locator("[data-bars] b").count(), 21);
     assertEquals(await page.locator("[data-bars] b.native").count(), 1);
+    // Colour by a chosen amino acid: P(C) at crambin's six cysteines matches
+    // upstream PyTorch's log-probabilities for both existing decodes.
+    const cysteines = [...crambin.topology.residues.comp]
+      .flatMap((comp, i) => comp === "CYS" ? [i] : []);
+    assertEquals(cysteines.length, 6);
+    const mpnnReference = JSON.parse(
+      await Deno.readTextFile(
+        new URL(
+          "../../packages/nn/test/fixtures/proteinmpnn-reference.json",
+          import.meta.url,
+        ),
+      ),
+    )["1crn"];
+    for (
+      const [metric, key] of [
+        ["chosen-conditional", "all_but_self"],
+        ["chosen-structure", "none"],
+      ]
+    ) {
+      await page.selectOption("[data-metric]", metric);
+      assertEquals(
+        await page.locator("[data-letter-picker]").inputValue(),
+        "1",
+      );
+      for (const i of cysteines) {
+        await page.mouse.move(
+          strip.x + strip.width * ((i + 0.5) / 46),
+          strip.y + strip.height / 2,
+        );
+        await page.waitForSelector(`#experiment-canvas[data-hovered="${i}"]`);
+        const shown = Number(
+          await page.locator("[data-chosen-value]").textContent(),
+        );
+        const expected = Math.exp(mpnnReference[key][i * 21 + 1]);
+        assert(
+          Math.abs(shown - expected) <= 2e-3,
+          `${metric} P(C) at position ${i}: shown ${shown}, upstream ${expected}`,
+        );
+      }
+    }
+    // Changing the amino acid recolours the 3D view; the hover stays put.
+    const mpnnCanvas = page.locator(".mpnn-viewport canvas");
+    const settled = async () => {
+      let last = await mpnnCanvas.screenshot();
+      for (let tries = 0; tries < 60; tries++) {
+        await page.waitForTimeout(250);
+        const next = await mpnnCanvas.screenshot();
+        if (next.equals(last)) return next;
+        last = next;
+      }
+      throw new Error("the ProteinMPNN view did not settle");
+    };
+    const cysteineView = await settled();
+    await page.selectOption("[data-letter-picker]", String(5));
+    await page.waitForSelector('#experiment-canvas[data-letter="G"]');
+    assertStringIncludes(
+      await page.locator("[data-chosen-caption]").textContent(),
+      "P(Gly)",
+    );
+    assert(
+      !cysteineView.equals(await settled()),
+      "choosing glycine recolours the structure",
+    );
+    assertEquals(
+      await page.locator("#experiment-canvas").getAttribute("data-hovered"),
+      String(cysteines.at(-1)),
+    );
+    await page.selectOption("[data-metric]", "conditional");
+    assert(await page.locator("[data-chosen]").isHidden());
     // The forward pass steps through the recorded trace and lights its weights.
     await page.click("[data-next]");
     await page.waitForSelector('#experiment-canvas[data-step="1"]');
