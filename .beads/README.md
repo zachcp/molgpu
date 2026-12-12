@@ -1,91 +1,38 @@
-# Beads - AI-Native Issue Tracking
+# Beads in molgpu
 
-Welcome to Beads! This repository uses **Beads** for issue tracking - a modern,
-AI-native tool designed to live directly in your codebase alongside your code.
+Use Beads for the project backlog. GitHub hosts the code and pull requests;
+there is no GitHub Issues mirror configured.
 
-## What is Beads?
+## Open the local snapshot
 
-Beads is issue tracking that lives in your repo, making it perfect for AI coding
-agents and developers who want their issues close to their code. No web UI
-required - everything works through the CLI and integrates seamlessly with git.
+Amp installs the Beads CLI at setup and runs a non-destructive bootstrap when
+activating or resuming a checkout that has `.beads/issues.jsonl`. For another
+workspace with `bd` installed, run this from the repository root:
 
-**Learn more:**
-[github.com/steveyegge/beads](https://github.com/steveyegge/beads)
-
-## Quick Start
-
-### Essential Commands
-
-```bash
-# Create new issues
-bd create "Add user authentication"
-
-# View all issues
-bd list
-
-# View issue details
-bd show <issue-id>
-
-# Update issue status
-bd update <issue-id> --claim
-bd update <issue-id> --status done
-
-# Sync with Dolt remote
-bd dolt push
+```sh
+export BD_ROUTING_MODE=maintainer
+bd --sandbox bootstrap --yes
+bd --readonly list --all
+bd --readonly show molgpu-sept-6b3
 ```
 
-### Working with Issues
+Without a shared Dolt remote, a fresh checkout starts from the export in its
+checked-out Git revision. The export is partial: it does not contain older
+issues such as the `molgpu-sept-634` orientation bead. Missing older IDs are not
+a reason to recreate those issues. Bootstrap keeps any existing database as-is;
+pulling Git or resuming an existing workspace does not refresh that database.
+Treat a database restored from the export as a local reference, not the
+project-wide backlog. Avoid force-initializing or replacing a database with this
+export.
 
-Issues in Beads are:
+## Keeping workspaces current
 
-- **Git-native**: Stored in Dolt database with version control and branching
-- **AI-friendly**: CLI-first design works perfectly with AI coding agents
-- **Branch-aware**: Issues can follow your branch workflow
-- **Sync-ready**: Uses Dolt remotes for backup and team sharing
-
-## Why Beads?
-
-✨ **AI-Native Design**
-
-- Built specifically for AI-assisted development workflows
-- CLI-first interface works seamlessly with AI coding agents
-- No context switching to web UIs
-
-🚀 **Developer Focused**
-
-- Issues live in your repo, right next to your code
-- Works offline, syncs when you push
-- Fast, lightweight, and stays out of your way
-
-🔧 **Git Integration**
-
-- Dolt-native sync via bd dolt push / bd dolt pull
-- Branch-aware issue tracking
-- Dolt-native three-way merge resolution
-
-## Get Started with Beads
-
-Try Beads in your own projects:
-
-```bash
-# Install Beads
-curl -sSL https://raw.githubusercontent.com/steveyegge/beads/main/scripts/install.sh | bash
-
-# Initialize in your repo
-bd init
-
-# Create your first issue
-bd create "Try out Beads"
-```
-
-## Learn More
-
-- **Documentation**:
-  [github.com/steveyegge/beads/docs](https://github.com/steveyegge/beads/tree/main/docs)
-- **Quick Start Guide**: Run `bd quickstart`
-- **Examples**:
-  [github.com/steveyegge/beads/examples](https://github.com/steveyegge/beads/tree/main/examples)
-
----
-
-_Beads: Issue tracking that moves at the speed of thought_ ⚡
+No shared Dolt remote is currently configured in this repository. For a
+Git-backed Dolt remote, `bd bootstrap` looks for `refs/dolt/data`. Before
+publishing a remote, locate and back up any fuller Beads database, compare it
+with the checked-in export by issue ID, and review differences before
+reconciling them. Use one approved Dolt remote for the reconciled database, not
+a second backlog in GitHub Issues. Once configured and verified, workspaces can
+pull at the start of work and push reviewed issue updates to that remote. Until
+then, use the checked-in export for the latest published snapshot, not live
+status.
