@@ -1,5 +1,5 @@
 import { use } from "@use-gpu/live";
-import { where } from "@molgpu/select";
+import { atomRows } from "@molgpu/select";
 import { activeAtoms, traceTable } from "@molgpu/table";
 import {
   Cartoon,
@@ -139,24 +139,9 @@ export const experiment: Experiment = {
           residues.insertionCode[row]
         }`;
       };
-      const chainAtoms = new Set(chain);
-      const backbone = where(
-        "atom",
-        "contact-map:chain-a",
-        (_, atom) => chainAtoms.has(atom),
-        ["topology"],
-      );
-      const beads = where(
-        "atom",
-        "contact-map:ca",
-        (_, atom) => indices.has(atom),
-        ["topology"],
-      );
-      const endpoints = alpha.map((guide) =>
-        where("atom", `contact-map:ca:${guide}`, (_, atom) => atom === guide, [
-          "topology",
-        ])
-      );
+      const backbone = atomRows(data, chain);
+      const beads = atomRows(data, alpha);
+      const endpoints = alpha.map((guide) => atomRows(data, [guide]));
       const camera = cameraFor(data, 1.23);
       let row: number | null = null, col: number | null = null;
       const choose = (r: number | null, c: number | null) => {
