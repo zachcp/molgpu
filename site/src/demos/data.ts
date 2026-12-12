@@ -31,14 +31,10 @@ export const loadStructure = (
 ): Promise<StructureData> => {
   let loading = structures.get(url);
   if (!loading) {
-    loading = fetch(url).then(async (response) => {
-      if (!response.ok) {
-        throw new Error(`Unable to load ${name} (${response.status})`);
-      }
-      return structureFromBcif(new Uint8Array(await response.arrayBuffer()));
+    loading = structureFromBcif(url).catch((cause) => {
+      structures.delete(url);
+      throw new Error(`Unable to load ${name}: ${cause.message}`, { cause });
     });
-    // A failed load may be retried by choosing the structure again.
-    loading.catch(() => structures.delete(url));
     structures.set(url, loading);
   }
   return loading;
@@ -59,6 +55,9 @@ export const loadChargedCrambin = (
       throw new Error(`Unable to load 1CRN charges (${response.status})`);
     }
     return applyPqr(data, await response.text()).data;
+  }).catch((error) => {
+    charged = undefined;
+    throw error;
   });
   return charged;
 };
