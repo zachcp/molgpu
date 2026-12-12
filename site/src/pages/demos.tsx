@@ -28,7 +28,7 @@ import {
   type StructureId,
   structures,
 } from "../demos/registry.ts";
-import { demoSource, renderDemoScene, selectionFor } from "../demos/scenes.tsx";
+import { demoSource, renderDemoScene } from "../demos/scenes.tsx";
 import {
   defaultRoughness,
   defaultSettings,
@@ -164,7 +164,6 @@ export const DemosPage = () => {
     fresnel,
     bump,
     bumpScale,
-    selectionMode,
     ramachandran,
     efieldSpacing,
     seedSpacing,
@@ -301,9 +300,7 @@ export const DemosPage = () => {
               : "",
           });
           if (demo.id === "select") {
-            host.dataset.selectedCount = String(
-              selectionFor(data, selectionMode, structure.id).indices.length,
-            );
+            delete host.dataset.selectedCount;
             const charge = attributeColumn(data, "partialCharge");
             let net = 0;
             for (const q of charge?.values ?? []) net += q;
@@ -329,6 +326,12 @@ export const DemosPage = () => {
             volumeMode: effectiveVolume,
             measure: { picks, onPick },
             sliceIndex,
+            onSelectionStatus: (status) => {
+              if (!host || cancelled) return;
+              if (status.status === "ready") {
+                host.dataset.selectedCount = String(status.count);
+              } else delete host.dataset.selectedCount;
+            },
             onFocusPick: demo.id === "select" && focusMode
               ? onFocusPick
               : undefined,

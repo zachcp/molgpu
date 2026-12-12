@@ -8,7 +8,6 @@ import { surfaceScene } from "./examples/surface.tsx";
 import { motionScene } from "./examples/motion.tsx";
 import { volumeScene } from "./examples/volume.tsx";
 export type * from "./options.ts";
-export { selectionFor } from "./examples/select.tsx";
 export { clipFrom } from "./examples/surface.tsx";
 
 // Vite inlines each example file's text, so the page shows the code that runs.
@@ -34,7 +33,7 @@ export const renderDemoScene = (
     case "compose":
       return composeScene(data, options.layers, options.measure);
     case "select":
-      return selectScene(data, options);
+      return selectScene(options);
     case "surface":
       return surfaceScene(data, options);
     case "motion":

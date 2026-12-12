@@ -745,19 +745,12 @@ Deno.test("site landing page and maintained gallery routes", async () => {
           e === 16
         ).length;
         await dataIs("selectedCount", String(sulfur));
-        const before = sulfur;
+        await page.getByLabel("Selection query").selectOption("cysteine");
+        await dataIs("selectedCount", "36");
+        await page.getByLabel("Selection query").selectOption("all");
+        await dataIs("selectedCount", String(crambin.topology.atoms.count));
         await page.getByLabel("Selection query").selectOption("site");
-        await page.waitForFunction(
-          (count) =>
-            Number(
-              document.querySelector("#molecule-canvas")?.dataset.selectedCount,
-            ) !== count,
-          before,
-        );
-        assert(
-          Number(await host.getAttribute("data-selected-count")) > 0,
-          "the neighbourhood query resolves real CYS residues",
-        );
+        await dataIs("selectedCount", "212");
         await page.getByLabel("Color field").selectOption("charge");
         assertStrictEquals(
           await host.getAttribute("data-charge-provenance"),
@@ -769,21 +762,17 @@ Deno.test("site landing page and maintained gallery routes", async () => {
 
         // Example structures (0z3.3): each has its own site preset, and those
         // without shipped charges fall back to element colour.
-        await page.getByLabel("Selection query").selectOption("site");
         for (
-          const [structure, atoms] of [
-            ["1tqn", "3999"],
-            ["1a4y", "8939"],
-            ["1c3w", "2073"],
+          const [structure, atoms, siteAtoms] of [
+            ["1tqn", "3999", "191"],
+            ["1a4y", "8939", "206"],
+            ["1c3w", "2073", "383"],
           ]
         ) {
           await page.getByLabel("Example structure").selectOption(structure);
           await dataIs("fixture", structure);
           await dataIs("atomCount", atoms);
-          assert(
-            Number(await host.getAttribute("data-selected-count")) > 0,
-            `${structure} site preset selects atoms`,
-          );
+          await dataIs("selectedCount", siteAtoms);
           if (structure === "1c3w") {
             // The membrane preset holds every lipid and squalene atom.
             const { atoms: rows, residues } = bacteriorhodopsin.topology;
@@ -800,6 +789,10 @@ Deno.test("site landing page and maintained gallery routes", async () => {
               lipid > 100 && selected > lipid,
               `1C3W preset covers its ${lipid} lipid atoms and the retinal pocket (${selected})`,
             );
+            await page.getByLabel("Selection query").selectOption("cysteine");
+            await dataIs("selectedCount", "0");
+            await page.getByLabel("Selection query").selectOption("site");
+            await dataIs("selectedCount", siteAtoms);
           }
           assertStrictEquals(
             await page.getByLabel("Color field").inputValue(),
