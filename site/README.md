@@ -21,11 +21,11 @@ The gallery has five capability examples, each with a few controls:
 Hashes from the former 16-demo gallery redirect to the matching settings.
 
 Click-to-focus samples a two-frame `CameraCurve` (current pose, then a `focus`
-query on the picked residue) through the public `useCameraCurve` on a local
-seconds clock, so interactive moves and timeline stories share one easing path.
-use.gpu's `EaseToTarget` is not used: its wall-clock exponential ease depends on
-history, so it cannot be scrubbed. Only the cartoon casts shadows in figure mode
-(see `docs/findings/2026-10-06-shadow-probe.md`).
+query on the picked residue) through the public `useStructureCameraCurve` on a
+local seconds clock, so interactive moves and timeline stories share one easing
+path. use.gpu's `EaseToTarget` is not used: its wall-clock exponential ease
+depends on history, so it cannot be scrubbed. Only the cartoon casts shadows in
+figure mode (see `docs/findings/2026-10-06-shadow-probe.md`).
 
 Each example is one file in `src/demos/examples/`; the page shows that file's
 text (Vite `import.meta.glob` with `?raw`) beside the canvas, with a copy

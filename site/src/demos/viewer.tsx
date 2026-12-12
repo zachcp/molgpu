@@ -40,11 +40,10 @@ import {
   type CameraCurve,
   Structure,
   TimelineProvider,
-  useCameraCurve,
   useCoordinateFocus,
+  useStructureCameraCurve,
   type ViewerElement,
 } from "@molgpu/viewer";
-import { useStructureResource } from "@molgpu/viewer/advanced";
 import { WobbleCoordinates } from "./coordinates.ts";
 import {
   figureLight,
@@ -69,7 +68,7 @@ type ViewerOptions = {
   environment?: "none" | "park" | "pisa" | "road" | "field";
   /**
    * Click-to-focus: the orbit target and radius follow `curve` (null holds the
-   * plain camera) sampled at `time` seconds, through the same useCameraCurve
+   * plain camera) sampled at `time` seconds, through the same useStructureCameraCurve
    * binding a timeline story uses.
    */
   focusCamera?: {
@@ -216,7 +215,7 @@ const CurveOrbitControls = (
     return [{ time: 0, ...pose }, { time: 1, ...pose }];
   }, [props.target, props.radius]);
   // Padding keeps the focused residue's neighbours in view.
-  const pose = useCameraCurve(curve ?? hold, useStructureResource(), {
+  const pose = useStructureCameraCurve(curve ?? hold, {
     padding: 2.5,
   });
   useResource(() => {

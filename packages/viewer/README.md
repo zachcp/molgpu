@@ -192,9 +192,11 @@ Hz by default**, with the final revision scheduled within that interval.
 Membership can lag live atoms and bonds; combined coordinate/attribute queries
 can use snapshots from different frames. `useCoordinateFocus` uses this
 membership with GPU bounds and returns null while membership or bounds are
-unavailable. `useCameraCurve` instead reads the CPU resource passed to it. See
-[Coordinate consumers](#coordinate-consumers) for which representations use live
-positions or snapshots.
+unavailable. Under `<TimelineProvider>` and `<Structure>`, call
+`useStructureCameraCurve(curve, { padding: 1.5 })` to frame the nearest
+structure's CPU coordinates. `useCameraCurve` takes an explicit CPU resource.
+See [Coordinate consumers](#coordinate-consumers) for which representations use
+live positions or snapshots.
 
 Use `onSelectionStatus` to handle `pending`, `ready` or `error`. A ready report
 includes the atom `count` (zero is valid) and `updating`, which indicates that a
@@ -380,7 +382,8 @@ may change in 0.x minor releases; _advanced_ — only from
 | `CameraCurve`             | experimental | Sequence of at least two keyframes with increasing times; validated once per curve object when first sampled, so treat it as immutable.                                                                                 |
 | `FocusOptions`            | experimental | Framing options for focusing a selection.                                                                                                                                                                               |
 | `FocusResult`             | experimental | Target, radius and bounds from `useCoordinateFocus`.                                                                                                                                                                    |
-| `useCameraCurve`          | experimental | Sample a camera curve at the timeline time.                                                                                                                                                                             |
+| `useCameraCurve`          | experimental | Sample a camera curve at the timeline time with an explicit CPU resource.                                                                                                                                               |
+| `useStructureCameraCurve` | experimental | Sample a camera curve at the timeline time with the nearest Structure's CPU data.                                                                                                                                       |
 | `StructureResource`       | advanced     | CPU-side owner of one structure's shared values.                                                                                                                                                                        |
 | `StructureBounds`         | advanced     | Ångström extent of a structure or selection.                                                                                                                                                                            |
 | `createStructureResource` | advanced     | Create a StructureResource outside a `<Structure>`.                                                                                                                                                                     |
@@ -617,6 +620,7 @@ rounded profiles and cyclic polymers.
 | Ribbon, Tube, Label, Distance  | Shared CPU snapshots, normally 4 Hz; the final revision stays scheduled.                        |
 | Surface                        | GPU geometry updates for supported moving grids; CPU snapshots for static or unsupported cases. |
 | useCoordinateFocus             | GPU bounds with selection membership from published inputs.                                     |
+| useStructureCameraCurve        | Nearest Structure's CPU data, independent of trajectory and transform providers.                |
 | useCameraCurve                 | CPU data from the resource explicitly passed to the hook.                                       |
 
 Snapshots and geometry jobs are asynchronous. Geometry can be absent until the
