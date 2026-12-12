@@ -121,13 +121,12 @@ const frames = frameCurve({ frames: 60, fps: 30 });
 
 For an ordinary camera property, use `sample(cameraRadius, seconds)` and pass
 that number to the application's `OrbitCamera`. For selection-focused camera
-keyframes, `useCameraCurve` samples a `CameraCurve` array inside a Live
+keyframes, `useStructureCameraCurve` samples a `CameraCurve` array inside a Live
 component:
 
 ```ts
 import { element } from "@molgpu/select";
-import { type CameraCurve, useCameraCurve } from "@molgpu/viewer";
-import { useStructureResource } from "@molgpu/viewer/advanced";
+import { type CameraCurve, useStructureCameraCurve } from "@molgpu/viewer";
 
 const camera: CameraCurve = [
   { time: 0, target: [0, 0, 0], radius: 25, bearing: 0, pitch: 0 },
@@ -135,15 +134,15 @@ const camera: CameraCurve = [
 ];
 
 // Inside a Live component beneath TimelineProvider and Structure:
-const pose = useCameraCurve(camera, useStructureResource());
+const pose = useStructureCameraCurve(camera);
 // Pass pose.target, pose.radius, pose.bearing and pose.pitch to OrbitCamera.
 ```
 
-Focus queries read the supplied resource's CPU data. Under a coordinate
-provider, pass the resource from `useCoordinateSnapshot()` to follow published
-positions, or use `useCoordinateFocus` for GPU bounds. Empty focus queries frame
-the first model's primary conformers by default; `empty: "null"` on
-`useCoordinateFocus` returns no focus result instead.
+Focus queries read the nearest structure's CPU data. Under a coordinate
+provider, pass the resource from `useCoordinateSnapshot()` to `useCameraCurve`
+to follow published positions, or use `useCoordinateFocus` for GPU bounds. Empty
+focus queries frame the first model's primary conformers by default;
+`empty: "null"` on `useCoordinateFocus` returns no focus result instead.
 
 ## Dependencies
 

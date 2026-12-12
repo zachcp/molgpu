@@ -4,6 +4,7 @@ import {
   allConformers,
   allModels,
   and,
+  atomRows,
   comp,
   model,
   resolve,
@@ -23,6 +24,7 @@ Deno.test("viewer query defaults and explicit view axes preserve source rows", (
       [model(2), [4, 6, 7]],
       [and(allModels(), allConformers()), [0, 1, 2, 3, 4, 5, 6, 7]],
       [allConformers(), [0, 1, 2, 3]],
+      [atomRows(data, [5, 1]), [1, 5]],
     ] as const
   ) {
     const result = resolveSelectionInput(input, data, data);

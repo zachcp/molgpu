@@ -92,7 +92,10 @@ export type {
 export { GpuDsspOverflowError } from "./attributes/gpu-dssp.ts";
 export { TimelineProvider } from "./timeline-context.ts";
 export { useCoordinateFocus } from "./interaction/use-coordinate-focus.ts";
-export { useCameraCurve } from "./interaction/use-camera-curve.ts";
+export {
+  useCameraCurve,
+  useStructureCameraCurve,
+} from "./interaction/use-camera-curve.ts";
 export { PickingProvider, usePicking } from "./interaction/picking.ts";
 
 export type { BondsProps } from "./representations/bonds/bonds.ts";

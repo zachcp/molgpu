@@ -20,6 +20,7 @@ import {
   allConformers,
   allModels,
   and,
+  atomRows,
   attribute,
   comp,
   model,
@@ -30,6 +31,7 @@ import {
 } from "@molgpu/select";
 import { createTrajectory, withAttributes, withPositions } from "@molgpu/table";
 import {
+  type CameraCurve,
   Distance,
   EField,
   Label,
@@ -37,9 +39,11 @@ import {
   Spacefill,
   Structure,
   Superpose,
+  TimelineProvider,
   Transform,
   Unwrap,
   useCoordinateFocus,
+  useStructureCameraCurve,
 } from "@molgpu/viewer";
 import { useCoordinates, useStructureResource } from "@molgpu/viewer/advanced";
 import { AttributesContext } from "../../src/attributes/attributes-context.ts";
@@ -111,6 +115,13 @@ const probe = {
   warnings: [] as string[],
   errors: [] as string[],
   focus: null as unknown,
+  cameraTarget: [] as readonly number[],
+  cameraWithoutStructure: () =>
+    render(
+      <TimelineProvider time={1}>
+        <CameraProbe />
+      </TimelineProvider>,
+    ),
   rows: [] as number[],
   hold: false,
   maps: [] as (() => Promise<void>)[],
@@ -144,6 +155,15 @@ const callbacks = Object.fromEntries(
     "real",
   ].map((name) => [name, record(name)]),
 );
+// Row 4 is in model 2. Only the inner Structure owns this exact selection.
+const curve: CameraCurve = [
+  { time: 0, bearing: 0, pitch: 0, radius: 10, target: [0, 0, 0] },
+  { time: 1, bearing: 0, pitch: 0, focus: atomRows(other, [4]) },
+];
+const CameraProbe: LC = () => {
+  probe.cameraTarget = useStructureCameraCurve(curve).target;
+  return null;
+};
 const Focus: LC<{ input: SelectionQuery }> = ({ input }) => {
   probe.focus = useCoordinateFocus(input, {
     onSelectionStatus: callbacks.focus,
@@ -316,11 +336,14 @@ const Controlled: LC<{ state: State }> = ({ state }) => {
         use(Focus, { input: queries[state.mode] ?? allQuery }),
         use(Structure, {
           data: other,
-          children: use(Spacefill, {
-            select: allQuery,
-            onSelectionStatus: callbacks.nested,
-            scale: 0.1,
-          }),
+          children: [
+            use(Spacefill, {
+              select: allQuery,
+              onSelectionStatus: callbacks.nested,
+              scale: 0.1,
+            }),
+            use(TimelineProvider, { time: 1, children: use(CameraProbe, {}) }),
+          ],
         }),
       ]),
     ),

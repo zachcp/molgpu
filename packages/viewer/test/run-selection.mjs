@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { launchWebGpuBrowser, startDevServer } from "./harness.mjs";
 
 Deno.test("subtree-local public selection props", async () => {
@@ -74,6 +74,17 @@ Deno.test("subtree-local public selection props", async () => {
         events: globalThis.__selection.events,
       }));
     await wait("main", "ready", 3);
+    await wait("nested", "ready", 3);
+    assertEquals(
+      await page.evaluate(() => globalThis.__selection.cameraTarget),
+      [100, 0, 0],
+    );
+    await assertRejects(
+      () =>
+        page.evaluate(() => globalThis.__selection.cameraWithoutStructure()),
+      Error,
+      "StructureContext",
+    );
     assertEquals((await snapshot()).subscriptions, {
       coordinates: 0,
       a: 0,

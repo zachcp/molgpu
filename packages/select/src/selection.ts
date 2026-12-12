@@ -580,6 +580,12 @@ export const supportedSymbols: readonly string[] = SUPPORTED_SYMBOLS;
 
 // ---- resolution ------------------------------------------------------------
 
+const checkRow = (i: number, count: number, field: string): void => {
+  if (!Number.isInteger(i) || i < 0 || i >= count) {
+    fail(field, `index ${i} out of range for ${count} rows`);
+  }
+};
+
 const sortedUnique = (
   rows: Iterable<number>,
   count: number,
@@ -587,9 +593,7 @@ const sortedUnique = (
 ): Uint32Array => {
   const seen = new Uint8Array(count);
   for (const i of rows) {
-    if (!Number.isInteger(i) || i < 0 || i >= count) {
-      fail(field, `index ${i} out of range for ${count} rows`);
-    }
+    checkRow(i, count, field);
     seen[i] = 1;
   }
   const out: number[] = [];
@@ -699,6 +703,17 @@ const makeSelection = (
 ): Selection => {
   const count = DOMAIN_COUNT[domain](data);
   const indices = sortedUnique(rawRows, count, `${domain} indices`);
+  return fromIndices(domain, data, indices, deps, label, source);
+};
+
+const fromIndices = (
+  domain: Domain,
+  data: StructureData,
+  indices: Uint32Array,
+  deps: readonly RevisionStream[],
+  label: string,
+  source: SourceMap | null,
+): Selection => {
   const revisions = dependency(data, deps);
   return Object.freeze({
     domain,
@@ -716,6 +731,28 @@ const makeSelection = (
     source: source ?? null,
   });
 };
+
+/** Exact source atom rows, including any model or conformer. Copies, sorts and
+ * deduplicates the supplied rows without scanning the structure. */
+export function atomRows(
+  data: StructureData,
+  rows: Iterable<number>,
+): Selection {
+  assertStructure(data);
+  const unique = new Set<number>();
+  for (const row of rows) {
+    checkRow(row, data.topology.atoms.count, "atom indices");
+    unique.add(row);
+  }
+  return fromIndices(
+    "atom",
+    data,
+    Uint32Array.from(unique).sort(),
+    ["topology"],
+    "atomRows",
+    null,
+  );
+}
 
 /** Collapse a query's dep list plus its resolved children into one dep set. */
 const mergeDeps = (

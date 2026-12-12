@@ -76,6 +76,12 @@ Queries describe what to select; resolved selections contain the matching rows:
   cannot freeze typed arrays, and mutating them would make the content-derived
   `id` stale.
 
+For known atom rows, use `atomRows(data, [row])` after a pick instead of
+searching with a predicate. It copies, validates, sorts and deduplicates only
+the supplied rows. The selection tracks topology and keeps the exact rows across
+coordinate and attribute updates, including other models or alternate
+conformers. Use a query when membership should follow the current view.
+
 ### Query authoring
 
 Compose recipes before binding them to a dataset. `and`/`or`/`not` return atom
@@ -313,6 +319,7 @@ Empty selections are valid and explicit (`isEmpty`, `count`).
 | `comp`               | stable       | Query for residues whose chemical component name is in a list.                                                                                                    |
 | `within`             | stable       | Query for atoms within a distance (Angstrom) of an inner query; depends on positions.                                                                             |
 | `resolve`            | stable       | Resolve a query against one `StructureData` into a `Selection`.                                                                                                   |
+| `atomRows`           | experimental | Bind known atom rows to one structure without scanning every atom.                                                                                                |
 | `union`              | stable       | Union of two selections from the same dataset and domain.                                                                                                         |
 | `intersect`          | stable       | Intersection of two selections from the same dataset and domain.                                                                                                  |
 | `difference`         | stable       | Rows in the first selection but not the second.                                                                                                                   |

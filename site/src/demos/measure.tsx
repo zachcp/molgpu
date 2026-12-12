@@ -2,7 +2,7 @@
 import { React as LiveReact } from "@use-gpu/live";
 import { FontLoader, SDFFontProvider } from "@use-gpu/workbench";
 import type { StructureData } from "@molgpu/table";
-import { resolve, where } from "@molgpu/select";
+import { atomRows } from "@molgpu/select";
 import {
   Bonds,
   Distance,
@@ -16,9 +16,6 @@ import { formatMeasurement, measure } from "./measurements.ts";
 
 const FONTS = [{ family: "sans", style: "normal", weight: 400, src: fontUrl }];
 const PICKED = [1, 0.85, 0.2, 1] as const;
-
-const atom = (data: StructureData, row: number) =>
-  resolve(where("atom", `picked atom ${row}`, (_, i) => i === row), data);
 
 /** Report the atom row under each left press to the page. */
 const PickListener = ({ onPick }: { onPick: (row: number) => void }) => {
@@ -39,7 +36,7 @@ export const MeasureScene = (
     onPick: (row: number) => void;
   },
 ) => {
-  const selected = picks.map((row) => atom(data, row));
+  const selected = picks.map((row) => atomRows(data, [row]));
   const result = measure(data.positions, picks);
   const P = data.positions;
   const at = (rows: readonly number[]) =>
