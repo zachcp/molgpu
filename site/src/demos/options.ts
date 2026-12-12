@@ -1,3 +1,4 @@
+import type { SelectionStatus } from "@molgpu/viewer";
 import type {
   ComposeLayer,
   DemoPreset,
@@ -53,6 +54,7 @@ export interface SceneOptions {
   readonly bumpScale: number;
   /** Select: called with the atom row under a click when click-to-focus is on. */
   readonly onFocusPick?: (row: number) => void;
+  readonly onSelectionStatus?: (status: SelectionStatus) => void;
   /** Compose measure layer: picked atom rows and the page's pick handler. */
   readonly measure?: {
     readonly picks: readonly number[];
@@ -62,7 +64,10 @@ export interface SceneOptions {
 
 /** Editable example values. Rendering derives data-dependent values separately. */
 export type DemoSettings =
-  & Omit<SceneOptions, "structure" | "sliceIndex" | "measure" | "onFocusPick">
+  & Omit<
+    SceneOptions,
+    "structure" | "sliceIndex" | "measure" | "onFocusPick" | "onSelectionStatus"
+  >
   & {
     readonly figure: boolean;
     readonly shadows: boolean;

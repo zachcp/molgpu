@@ -8,7 +8,7 @@ import {
   colormap,
   curve,
 } from "@molgpu/fields";
-import { comp, resolve, toAtoms } from "@molgpu/select";
+import { comp } from "@molgpu/select";
 import { frameCurve } from "@molgpu/timeline";
 import {
   BallAndStick,
@@ -52,6 +52,7 @@ const publishRama = (points: readonly RamachandranPoint[]) => {
     : "";
 };
 
+const cysteine = comp(["CYS"]);
 const timelineColor = colormap(curve([[0, 0], [2, 1], [4, 1]]), [[0, [
   0.21,
   0.45,
@@ -92,11 +93,7 @@ export const motionScene = (data: StructureData, options: SceneOptions) => {
     case "camera":
       return [
         <Spacefill scale={0.55} color={timelineColor} />,
-        <BallAndStick
-          select={toAtoms(resolve(comp(["CYS"]), data), data)}
-          ball={0.26}
-          stick={0.2}
-        />,
+        <BallAndStick select={cysteine} ball={0.26} stick={0.2} />,
       ];
   }
 };

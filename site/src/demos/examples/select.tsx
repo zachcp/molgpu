@@ -1,18 +1,13 @@
-// deno-lint-ignore-file jsx-key
 /** @jsx LiveReact.createElement */
 import { React as LiveReact } from "@use-gpu/live";
-import type { StructureData } from "@molgpu/table";
 import { byCharge, byElement } from "@molgpu/fields";
 import {
-  all,
   and,
   chain,
   comp,
   element,
   or,
-  resolve,
   type SelectionQuery,
-  toAtoms,
   within,
 } from "@molgpu/select";
 import {
@@ -21,7 +16,7 @@ import {
   Spacefill,
   usePicking,
 } from "@molgpu/viewer";
-import type { SceneOptions, SelectionMode } from "../options.ts";
+import type { SceneOptions } from "../options.ts";
 import type { StructureId } from "../registry.ts";
 
 /** Each structure's site of interest, as a reusable query. */
@@ -32,21 +27,10 @@ const SITES: Record<StructureId, SelectionQuery> = {
   "1a4y": and(chain("A"), within(5, chain("B"))),
   // Archaeal lipids and squalene (the bilayer the crystal kept), plus the
   // protein atoms within 4 Å of retinal.
-  "1c3w": or(within(0, comp(["LI1", "SQU"])), within(4, comp(["RET"]))),
+  "1c3w": or(comp(["LI1", "SQU"]), within(4, comp(["RET"]))),
 };
 
-export const selectionFor = (
-  data: StructureData,
-  mode: SelectionMode,
-  structure: StructureId,
-) =>
-  mode === "site"
-    ? resolve(SITES[structure], data)
-    : mode === "cysteine"
-    ? toAtoms(resolve(comp(["CYS"]), data), data)
-    : mode === "all"
-    ? resolve(all("atom"), data)
-    : resolve(element(16), data);
+const QUERIES = { cysteine: comp(["CYS"]), sulfur: element(16) };
 
 /** Report the atom row under each left press to the page. */
 const FocusListener = ({ onPick }: { onPick: (row: number) => void }) => {
@@ -54,9 +38,9 @@ const FocusListener = ({ onPick }: { onPick: (row: number) => void }) => {
   return null;
 };
 
-/** Select + color: a resolved query drawn over a dimmed context. */
-export const selectScene = (data: StructureData, options: SceneOptions) => {
-  const everything = options.selectionMode === "all";
+/** Select + color: a query drawn over a dimmed context. */
+export const selectScene = (options: SceneOptions) => {
+  const { selectionMode, onSelectionStatus } = options;
   const color = options.fieldMode === "charge"
     ? byCharge({ domain: [-0.8, 0.8] })
     : byElement();
@@ -81,13 +65,24 @@ export const selectScene = (data: StructureData, options: SceneOptions) => {
         </PickingProvider>
       )
       : context,
-    everything ? <Spacefill scale={0.6} color={color} /> : (
-      <BallAndStick
-        select={selectionFor(data, options.selectionMode, options.structure)}
-        ball={0.35}
-        stick={0.28}
-        color={color}
-      />
-    ),
+    selectionMode === "all"
+      ? (
+        <Spacefill
+          scale={0.6}
+          color={color}
+          onSelectionStatus={onSelectionStatus}
+        />
+      )
+      : (
+        <BallAndStick
+          select={selectionMode === "site"
+            ? SITES[options.structure]
+            : QUERIES[selectionMode]}
+          onSelectionStatus={onSelectionStatus}
+          ball={0.35}
+          stick={0.28}
+          color={color}
+        />
+      ),
   ];
 };
