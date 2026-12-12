@@ -12,6 +12,7 @@ import {
 } from "@molgpu/table";
 import {
   all,
+  atomRows,
   comp,
   count,
   difference,
@@ -31,6 +32,29 @@ import type { Selection, SelectionQuery } from "../src/index.ts";
 import { fixture } from "./fixture.ts";
 
 const rows = (sel: Selection) => [...sel.indices];
+
+Deno.test("atomRows owns exact sorted membership and depends only on topology", () => {
+  const data = createStructure(fixture());
+  const input = Uint32Array.of(5, 0, 2, 5);
+  const picked = atomRows(data, input);
+  input.fill(1);
+  assertEquals(rows(picked), [0, 2, 5]);
+  assertEquals(picked.deps, { topology: data.revision.topology });
+  assertEquals(picked.id, atomRows(data, [2, 5, 0]).id);
+  assertEquals(
+    isStale(picked, withPositions(data, data.positions.slice())),
+    false,
+  );
+  assertThrows(
+    () => union(picked, atomRows(createStructure(fixture()), [0])),
+    TypeError,
+    "different datasets",
+  );
+  assert(isEmpty(atomRows(data, [])));
+  for (const row of [-1, 6, 0.5, NaN, 2 ** 32]) {
+    assertThrows(() => atomRows(data, [row]), TypeError, "out of range");
+  }
+});
 
 Deno.test("resolves a query to sorted unique in-range indices on its domain", () => {
   const data = createStructure(fixture());

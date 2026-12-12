@@ -18,6 +18,7 @@ export {
   allConformers,
   allModels,
   and,
+  atomRows,
   attribute,
   chain,
   comp,

@@ -1,7 +1,7 @@
 import { instanceCopies } from "../rendering/instance-plan.ts";
 import { useMemo } from "@use-gpu/live";
 import { atomRadii } from "@molgpu/table";
-import { all, resolve, where } from "@molgpu/select";
+import { all, atomRows, resolve } from "@molgpu/select";
 import { useStructureResource } from "../structure/structure-context.ts";
 import { useCoordinateBounds } from "../coordinates/use-coordinate-bounds.ts";
 import { useSelectionInput } from "../selection/use-selection-input.ts";
@@ -23,12 +23,7 @@ export function useCoordinateFocus(
     options,
   );
   const selection = resolved.status === "ready" ? resolved.selection : null;
-  const emptyRows = useMemo(
-    () => resolve(where("atom", "pending focus", () => false), resource.data),
-    [
-      resource,
-    ],
-  );
+  const emptyRows = useMemo(() => atomRows(resource.data, []), [resource]);
   const {
     empty = "structure",
     fov = Math.PI / 3,

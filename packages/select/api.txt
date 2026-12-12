@@ -20,6 +20,8 @@ allModels
   export function allModels(): SelectionQuery;
 and
   export function and(first: SelectionQuery, ...others: SelectionQuery[]): SelectionQuery;
+atomRows
+  export function atomRows(data: StructureData, rows: Iterable<number>): Selection;
 attribute
   export function attribute(name: string, test: (value: number) => boolean): SelectionQuery;
 chain
