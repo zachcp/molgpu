@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# molgpu has no persistent services, authentication, or wake-time repair work.
-printf 'No orb resume work required.\n'
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root"
+
+# On branches without an export, don't bootstrap an empty issue tracker.
+if [[ -s .beads/issues.jsonl ]]; then
+  chmod 700 .beads
+  BD_ROUTING_MODE=maintainer bd --sandbox bootstrap --yes
+fi
