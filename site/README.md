@@ -150,10 +150,14 @@ fill is its chemistry and its outline, sticks and cartoon are coloured by the
 chain group it comes from, named in a legend. (Canvas labels name chains by id:
 Greek letters do not draw with the bundled text renderer.)
 `#experiments/contact-map` links an 80 × 80 predicted contact map to the crystal
-structure of the biotin carrier domain (1BDO chain A). Select a cell to
-highlight both Cα endpoints, or pick a Cα bead to select its row. Arrow keys
-move the map selection; Escape clears it. Missing near-diagonal scores are not
-zeros.
+structure of the biotin carrier domain (1BDO chain A). PDNET scores occupy the
+upper triangle; observed contacts (Cβ–Cβ distance <8 Å, Cα for glycine) occupy
+the lower triangle. Both halves exclude sequence separations <5. Precision is
+the fraction of observed contacts among the top ⌊L/5⌋ predictions at sequence
+separation ≥24: 15/16 (93.75%) for 1BDO. Select either half to see the score,
+crystal distance and any top-prediction rank, and to highlight both Cα
+endpoints. Pick a Cα bead to select its row. Arrow keys move the map selection;
+Escape clears it.
 
 `assets/contact-map/1bdo.bcif` is from
 [RCSB PDB](https://models.rcsb.org/1bdo.bcif) (PDB archive data, CC0).
@@ -161,9 +165,8 @@ zeros.
 [DISTEVAL PSICOV `1bdoA.rr` example](http://deep.cs.umsl.edu/disteval/static/data/psicov150/contacts/1bdoA.rr)
 for [PDNET-Contact](https://doi.org/10.1038/s41598-020-70181-0). It retains the
 sequence and the last column of the CASP RR records, in upper-triangular order:
-row `i` begins at column `i + 5`, and the display mirrors it. These are model
-scores for a contact within 8 Å (Cβ, or Cα for glycine), not measured distances.
-No model runs in the site.
+row `i` begins at column `i + 5`. These are model scores for a contact within 8
+Å (Cβ, or Cα for glycine), not measured distances. No model runs in the site.
 
 The prototype keeps this one matrix local to the site. It joins 1-based fixture
 positions to the existing polymer trace's `labelSeq` values and checks residue

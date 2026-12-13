@@ -2576,19 +2576,40 @@ for (const deviceScaleFactor of [1, 2]) {
       // are not the 1-based sequence indices used in the prediction.
       const pairPixel = await readPixel([77, 60]);
       assertEquals(pairPixel[3], 255);
-      assertEquals(await readPixel([60, 77]), pairPixel);
+      assertEquals(await readPixel([60, 77]), [145, 216, 190, 255]);
+      assertEquals(await readPixel([24, 63]), [18, 28, 44, 255]);
+      assertEquals(
+        await map.evaluate((canvas) => {
+          const { data } = canvas.getContext("2d").getImageData(0, 0, 80, 80);
+          let count = 0;
+          for (let row = 0; row < 80; row++) {
+            for (let col = 0; col < row - 4; col++) {
+              const i = (row * 80 + col) * 4;
+              if (
+                data[i] === 145 && data[i + 1] === 216 && data[i + 2] === 190
+              ) count++;
+            }
+          }
+          return count;
+        }),
+        195,
+      );
+      assertEquals(
+        await page.locator("#contact-map-precision").textContent(),
+        "195 observed contacts (separation ≥5). Top L/5 long-range precision (separation ≥24): 15/16 (93.75%).",
+      );
       assert(
         await readPixel([60, 61]).then((pixel) => pixel[0] < pairPixel[0]),
       );
       await clickCell(77, 60);
-      assertEquals(
+      assertStringIncludes(
         await status.textContent(),
-        "Row: VAL 154 · Column: ALA 137 · Score: 0.88456.",
+        "Row: VAL 154 · Column: ALA 137 · Score: 0.88456 · Crystal:",
       );
       await clickCell(60, 77);
-      assertEquals(
+      assertStringIncludes(
         await status.textContent(),
-        "Row: ALA 137 · Column: VAL 154 · Score: 0.88456.",
+        "Row: ALA 137 · Column: VAL 154 · Score: 0.88456 · Crystal:",
       );
       const viewport = await structure.boundingBox();
       const deadline = performance.now() + 20_000;
@@ -2644,6 +2665,16 @@ for (const deviceScaleFactor of [1, 2]) {
       assertEquals(
         await page.locator(".contact-marker-column").isVisible(),
         false,
+      );
+      await clickCell(56, 32); // Lowest allowed separation (24); ranked hit.
+      assertEquals(
+        await status.textContent(),
+        "Row: GLY 133 · Column: VAL 109 · Score: 0.77752 · Crystal: 5.83 Å (contact) · Long-range #4: hit.",
+      );
+      await clickCell(24, 63); // The only miss among the 16 ranked predictions.
+      assertEquals(
+        await status.textContent(),
+        "Row: ALA 101 · Column: VAL 140 · Score: 0.75745 · Crystal: 12.16 Å (no contact) · Long-range #8: miss.",
       );
       await clickCell(60, 64);
       assertStringIncludes(await status.textContent(), "Not scored");

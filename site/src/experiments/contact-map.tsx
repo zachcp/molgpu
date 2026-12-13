@@ -19,6 +19,10 @@ const selector = "#contact-map-viewport";
 const { sequence, upper } = prediction;
 const size = sequence.length;
 const minSeparation = 5;
+const longRange = 24;
+const cutoff = 8;
+const observedColor = "#91d8be";
+const noncontactColor = "#121c2c";
 const score = (row: number, col: number) =>
   upper[Math.min(row, col)]?.[Math.abs(row - col) - minSeparation];
 const codes =
@@ -58,23 +62,26 @@ export const experiment: Experiment = {
       .contact-row-key { color: #64f2d6; } .contact-column-key { color: #ffb059; }
       .contact-scale { display: inline-block; width: 5rem; height: .62rem; margin-inline: .25rem; background: linear-gradient(90deg, #131d32, #67a8ea, #ffe19a); vertical-align: middle; }
       .contact-unscored { display: inline-block; width: .62rem; height: .62rem; margin-inline: .35rem .2rem; background: #35435a; }
+      .contact-observed { background: ${observedColor}; }
+      .contact-noncontact { background: ${noncontactColor}; border: 1px solid #61718a; }
       .contact-viewport { position: relative; height: clamp(330px, 50vh, 448px); touch-action: none; border: 1px solid #263449; border-radius: 8px; overflow: hidden; }
       .contact-notes { grid-column: 1 / -1; padding: .8rem 1rem; border-top: 1px solid #263449; margin: 0; }
       @media (max-width: 760px) { .contact-layout { grid-template-columns: 1fr; } .contact-viewport { height: 320px; } }
     </style>
     <section class="contact-layout" aria-label="1BDO contact prediction">
       <div class="contact-panel">
-        <h2>PDNET contact prediction</h2>
+        <h2>Prediction vs. crystal</h2>
         <p id="contact-map-help">Click a cell or focus the map and use the arrow keys. Esc clears the selection.</p>
         <div class="contact-map-wrap">
           <div class="contact-plot">
             <div class="contact-axis contact-axis-y" aria-hidden="true"><span>77</span><span>156</span></div>
-            <canvas width="${size}" height="${size}" tabindex="0" aria-label="Predicted contact map, chain A residues 77 to 156 on both axes" aria-describedby="contact-map-help contact-map-selection"></canvas>
+            <canvas width="${size}" height="${size}" tabindex="0" aria-label="1BDO contact map: PDNET above the diagonal, crystal contacts below. Chain A residues 77 to 156 on both axes." aria-describedby="contact-map-help contact-map-selection"></canvas>
             <div class="contact-marker contact-marker-row" aria-hidden="true" hidden></div>
             <div class="contact-marker contact-marker-column" aria-hidden="true" hidden></div>
           </div>
           <div class="contact-axis contact-axis-x" aria-hidden="true"><span>77</span><span>Chain A · PDB residue</span><span>156</span></div>
-          <p>Score: 0 <span class="contact-scale"></span> 1 <span class="contact-unscored"></span> Not scored</p>
+          <p>Above · PDNET score: 0 <span class="contact-scale"></span> 1</p>
+          <p>Below · Crystal: <span class="contact-unscored contact-observed"></span> Contact <span class="contact-unscored contact-noncontact"></span> No contact <span class="contact-unscored"></span> Excluded band</p>
         </div>
         <p id="contact-map-selection" role="status">Loading 1BDO…</p>
       </div>
@@ -82,33 +89,21 @@ export const experiment: Experiment = {
         <h2>1BDO · Biotin carrier domain</h2>
         <p><span class="contact-row-key">● Row</span> · <span class="contact-column-key">● Column</span> · Pick a Cα bead to select its row. Drag to orbit.</p>
         <div id="contact-map-viewport" class="contact-viewport"></div>
+        <p id="contact-map-precision"></p>
       </div>
-      <p class="contact-notes"><a href="https://doi.org/10.1038/s41598-020-70181-0">PDNET-Contact</a> scores from the <a href="http://deep.cs.umsl.edu/disteval/static/data/psicov150/contacts/1bdoA.rr">DISTEVAL PSICOV benchmark</a> estimate a Cβ–Cβ contact within 8 Å (Cα for glycine). They are model outputs, not distances measured in the <a href="https://www.rcsb.org/structure/1BDO">crystal structure</a>. The source omits pairs fewer than five sequence positions apart.</p>
+      <p class="contact-notes"><a href="https://doi.org/10.1038/s41598-020-70181-0">PDNET-Contact</a> scores come from the <a href="http://deep.cs.umsl.edu/disteval/static/data/psicov150/contacts/1bdoA.rr">DISTEVAL PSICOV benchmark</a>. An observed contact in <a href="https://www.rcsb.org/structure/1BDO">1BDO chain A</a> is a Cβ–Cβ distance &lt;8 Å (Cα for glycine). Both halves exclude pairs fewer than five sequence positions apart.</p>
     </section>`;
     const canvas = host.querySelector("canvas")!;
     const status = host.querySelector<HTMLElement>("#contact-map-selection")!;
+    const precision = host.querySelector<HTMLElement>(
+      "#contact-map-precision",
+    )!;
     const rowMarker = host.querySelector<HTMLElement>(".contact-marker-row")!;
     const colMarker = host.querySelector<HTMLElement>(
       ".contact-marker-column",
     )!;
     const context = canvas.getContext("2d")!;
     const palette = [[19, 29, 50], [103, 168, 234], [255, 225, 154]];
-    for (let row = 0; row < size; row++) {
-      for (let col = 0; col < size; col++) {
-        const value = score(row, col);
-        if (value === undefined) context.fillStyle = "#35435a";
-        else {
-          const stop = value < 0.5 ? 0 : 1;
-          const mix = value * 2 - stop;
-          const rgb = palette[stop].map((v, i) =>
-            Math.round(v + (palette[stop + 1][i] - v) * mix)
-          );
-          context.fillStyle = `rgb(${rgb.join(",")})`;
-        }
-        context.fillRect(col, row, 1, 1);
-      }
-    }
-
     void loadStructure(structureUrl, "1BDO").then((data) => {
       if (!live) return;
       const { atoms, residues, chains } = data.topology;
@@ -139,6 +134,63 @@ export const experiment: Experiment = {
           residues.insertionCode[row]
         }`;
       };
+      const beta = new Map<number, number>();
+      for (const atom of chain) {
+        if (atoms.name[atom] === "CB") beta.set(atoms.residue[atom], atom);
+      }
+      const contactAtoms = alpha.map((atom, i) => {
+        if (sequence[i] === "G") return atom;
+        const cb = beta.get(atoms.residue[atom]);
+        if (cb === undefined) throw new Error(`Missing Cβ for ${name(i)}`);
+        return cb;
+      });
+      const pairKey = (row: number, col: number) =>
+        Math.min(row, col) * size + Math.max(row, col);
+      const distance = (row: number, col: number) => {
+        const i = 3 * contactAtoms[row], j = 3 * contactAtoms[col];
+        const p = data.positions;
+        return Math.hypot(
+          p[i] - p[j],
+          p[i + 1] - p[j + 1],
+          p[i + 2] - p[j + 2],
+        );
+      };
+      const ranked: { key: number; score: number; observed: boolean }[] = [];
+      let observedContacts = 0;
+      for (let row = 0; row < size; row++) {
+        for (let col = 0; col < size; col++) {
+          context.fillStyle = "#35435a";
+          if (row - col >= minSeparation) {
+            const observed = distance(row, col) < cutoff;
+            if (observed) observedContacts++;
+            context.fillStyle = observed ? observedColor : noncontactColor;
+          } else if (col - row >= minSeparation) {
+            const value = score(row, col)!;
+            const stop = value < 0.5 ? 0 : 1;
+            const mix = value * 2 - stop;
+            const rgb = palette[stop].map((v, i) =>
+              Math.round(v + (palette[stop + 1][i] - v) * mix)
+            );
+            context.fillStyle = `rgb(${rgb.join(",")})`;
+            if (col - row >= longRange) {
+              ranked.push({
+                key: pairKey(row, col),
+                score: value,
+                observed: distance(row, col) < cutoff,
+              });
+            }
+          }
+          context.fillRect(col, row, 1, 1);
+        }
+      }
+      const top = ranked.sort((a, b) => b.score - a.score || a.key - b.key)
+        .slice(0, Math.floor(size / 5));
+      const ranks = new Map(top.map(({ key }, i) => [key, i + 1]));
+      const hits = top.filter(({ observed }) => observed).length;
+      precision.textContent =
+        `${observedContacts} observed contacts (separation ≥5). Top L/5 long-range precision (separation ≥${longRange}): ${hits}/${top.length} (${
+          (100 * hits / top.length).toFixed(2)
+        }%).`;
       const backbone = atomRows(data, chain);
       const beads = atomRows(data, alpha);
       const endpoints = alpha.map((guide) => atomRows(data, [guide]));
@@ -157,8 +209,20 @@ export const experiment: Experiment = {
         else if (c === null) status.textContent = `Row: ${name(r)}.`;
         else {
           const value = score(r, c);
+          const measured = distance(r, c);
+          const rank = ranks.get(pairKey(r, c));
           status.textContent = `Row: ${name(r)} · Column: ${name(c)} · ${
-            value === undefined ? "Not scored" : `Score: ${value.toFixed(5)}`
+            value === undefined
+              ? "Not scored"
+              : `Score: ${value.toFixed(5)} · Crystal: ${
+                measured.toFixed(2)
+              } Å (${measured < cutoff ? "contact" : "no contact"})${
+                rank === undefined
+                  ? ""
+                  : ` · Long-range #${rank}: ${
+                    measured < cutoff ? "hit" : "miss"
+                  }`
+              }`
           }.`;
         }
         mountViewer(
