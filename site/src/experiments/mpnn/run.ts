@@ -15,8 +15,15 @@ import {
   ProteinMpnnTrace,
   type Tensor,
 } from "@molgpu/nn";
-import type { StructureData } from "@molgpu/table";
+import {
+  type ResidueProfile,
+  residueProfile,
+  residueProfileColumns,
+  type StructureData,
+  withAttributes,
+} from "@molgpu/table";
 import { oneHot } from "./flow.ts";
+import { type MsaProfile, msaProfile } from "./msa.ts";
 
 /** A GPU matrix a heatmap can bind, with its display scale. */
 export interface MatrixView {
@@ -30,10 +37,10 @@ export interface MatrixView {
   readonly scale: number;
 }
 
-/** One decoder output: GPU log-probabilities and a CPU copy for the panel. */
+/** One [L, 21] distribution per model position: a GPU strip of log-probabilities and its profile. */
 export interface Decoded {
   readonly tensor: GpuTensor;
-  readonly logProbs: Float32Array;
+  readonly profile: ResidueProfile;
 }
 
 export interface MpnnRun {
@@ -44,6 +51,13 @@ export interface MpnnRun {
   readonly structureOnly: Decoded;
   /** Decoder seeing every other native residue: P(aa | backbone, rest of sequence). */
   readonly conditional: Decoded;
+  /** Precomputed MSA frequencies at every model position, when the fixture covers the structure. */
+  readonly msa: (Decoded & MsaProfile) | null;
+  /**
+   * The structure with each profile's residue columns (residueProfileColumns):
+   * `mpnn:*` structure-only, `mpnn-conditional:*` conditional and `msa:*`.
+   */
+  readonly profiled: StructureData;
   /** Matrices in forward order, as the traced pass read them. */
   readonly layout: ModelLayout;
   /** Every 2-D checkpoint weight in forward order, after amino-acid similarity maps derived on the GPU. */
@@ -91,6 +105,7 @@ export async function runProteinMpnn(
   device: GPUDevice,
   data: StructureData,
   weightsUrl: string,
+  entry: string,
 ): Promise<MpnnRun> {
   const cpuWeights = await loadWeights(weightsUrl);
   const started = performance.now();
@@ -111,11 +126,32 @@ export async function runProteinMpnn(
       });
       return {
         tensor,
-        logProbs: await runtime.read(tensor) as Float32Array,
+        profile: residueProfile(data, {
+          alphabet: PROTEIN_MPNN_ALPHABET,
+          residues: input.residues,
+          native: input.sequence,
+          values: await runtime.read(tensor) as Float32Array,
+          units: "log-probability",
+          provenance: "gpu:proteinmpnn-v_48_020",
+        }),
       };
     };
     const structureOnly = await decode("none");
     const conditional = await decode("all-but-self");
+    const found = msaProfile(entry, data, input);
+    // Log-probabilities, as the heatmap's probability palette reads them.
+    const msa = found && {
+      ...found,
+      tensor: runtime.upload(
+        {
+          shape: [input.sequence.length, PROTEIN_MPNN_ALPHABET.length],
+          data: found.profile.probabilities.map((p) =>
+            Math.log(Math.max(p, 1e-12))
+          ),
+        },
+        "msa",
+      ),
+    };
 
     const traceValues = await trace.read();
     const traceScales = traceValues.map((values) => {
@@ -164,7 +200,10 @@ export async function runProteinMpnn(
     let native = 0;
     const l = input.sequence.length, a = PROTEIN_MPNN_ALPHABET.length;
     for (let i = 0; i < l; i++) {
-      const row = structureOnly.logProbs.subarray(i * a, i * a + a);
+      const row = structureOnly.profile.probabilities.subarray(
+        i * a,
+        i * a + a,
+      );
       if (row.indexOf(Math.max(...row)) === input.sequence[i]) native++;
     }
     return {
@@ -173,6 +212,12 @@ export async function runProteinMpnn(
       encoding,
       structureOnly,
       conditional,
+      msa,
+      profiled: withAttributes(data, {
+        ...residueProfileColumns(data, structureOnly.profile, "mpnn"),
+        ...residueProfileColumns(data, conditional.profile, "mpnn-conditional"),
+        ...(msa ? residueProfileColumns(data, msa.profile, "msa") : {}),
+      }),
       layout,
       matrices,
       trace,

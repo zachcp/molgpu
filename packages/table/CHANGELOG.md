@@ -7,6 +7,10 @@ for the procedure.
 
 ## [Unreleased]
 
+- Add experimental `residueProfile` and `residueProfileColumns`: per-residue
+  letter distributions (such as ProteinMPNN output or MSA frequencies) with
+  alphabet, units and provenance, reduced to residue attribute columns.
+
 - Add experimental `ligandContacts` and `interfaceContacts`: typed
   protein–ligand and protein–protein contacts by BindView's distance rules, with
   `ContactLigand` (the ligand's chemistry, passed in as data), `LigandContact`,
