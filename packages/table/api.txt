@@ -44,6 +44,14 @@ MAX_VOLUME_SAMPLES
   export const MAX_VOLUME_SAMPLES: number;
 PEPTIDE_BREAK_DISTANCE
   export const PEPTIDE_BREAK_DISTANCE = 2.5;
+ResiduePair
+  export interface ResiduePair { readonly i: number; readonly j: number; readonly a: number; readonly b: number; readonly value: number }
+ResiduePairUnits
+  export type ResiduePairUnits = "probability" | "score";
+ResiduePairs
+  export interface ResiduePairs extends ResiduePairsInput { readonly identity: StructureData["identity"] }
+ResiduePairsInput
+  export interface ResiduePairsInput { /** Structure residue row of each position, in sequence order; rows are distinct. */ readonly residues: Uint32Array; /** [positions, positions] row-major, symmetric; NaN marks an unscored pair. */ readonly values: Float32Array; readonly units: ResiduePairUnits; /** Where the matrix came from, such as `imported:pdnet` or `computed:mfdca`. */ readonly provenance: AttributeProvenance }
 ResidueProfile
   export interface ResidueProfile { readonly identity: StructureData["identity"]; readonly alphabet: string; readonly residues: Uint32Array; readonly native: Uint8Array; /** [positions, alphabet.length] probabilities; each row sums to 1. */ readonly probabilities: Float32Array; readonly provenance: AttributeProvenance }
 ResidueProfileInput
@@ -118,6 +126,10 @@ ligandContacts
   export function ligandContacts(data: StructureData, lig: ContactLigand): LigandContact[];
 residueKey
   export function residueKey(data: StructureData, row: number): string;
+residuePairColumns
+  export function residuePairColumns(data: StructureData, pairs: ResiduePairs, prefix: string, options?: { readonly query?: number; readonly minSeparation?: number }): Record<string, AttributeColumnInput>;
+residuePairs
+  export function residuePairs(data: StructureData, input: ResiduePairsInput): ResiduePairs;
 residueProfile
   export function residueProfile(data: StructureData, input: ResidueProfileInput): ResidueProfile;
 residueProfileColumns
@@ -132,6 +144,8 @@ spatialGrid
   export function spatialGrid(positions: Float32Array, rows: ArrayLike<number> | null, cellSize: number, partition?: (row: number) => number): { readonly cellSize: number; /** Visit nearby cells in fixed cell and insertion order, restricted to * `partition` when present. Callers check the exact distance. Returns true * as soon as `visit` returns true. */ near(x: number, y: number, z: number, visit: (row: number) => boolean | void, partition?: number): boolean };
 ssKind
   export function ssKind(code: number): "helix" | "sheet" | "coil";
+topResiduePairs
+  export function topResiduePairs(pairs: ResiduePairs, count: number, options?: { readonly minSeparation?: number }): ResiduePair[];
 traceTable
   export function traceTable(data: StructureData, atomIndices: Uint32Array): Trace;
 validateTrajectory

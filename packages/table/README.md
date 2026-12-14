@@ -119,6 +119,18 @@ returns `msa:covered`, `msa:entropy` (0 for one letter, 1 for uniform),
 `msa:native` and `msa:p-C` residue columns for `withAttributes`, so ordinary
 colouring reads them like any other attribute.
 
+A residue-pair matrix holds one symmetric L × L value per pair of residue rows,
+such as predicted contact probabilities, MSA couplings or one attention head.
+`residuePairs` checks symmetry and units (`probability` in [0, 1] or a finite
+`score`) and allows NaN for unscored pairs.
+`topResiduePairs(pairs, count, {
+minSeparation })` ranks pairs, and
+`residuePairColumns(data, pairs, "pdnet", {
+query })` returns `pdnet:covered`,
+`pdnet:max` and `pdnet:query` residue columns. Ranking a 500-residue matrix
+takes about 0.1 s on the CPU; stacks of attention heads need filtering
+elsewhere.
+
 Ownership follows one rule with one exception. Constructors copy caller arrays:
 `createStructure`, `withPositions`, `withAttributes` and the in-memory `frames`
 of `createTrajectory`. `createVolume` adopts `values` as a transfer (one CPU
@@ -212,6 +224,13 @@ Element identity exports:
 | `ResidueProfile`          | experimental | Validated profile: identity, alphabet, residue rows, reference letters, probabilities and provenance.                                 |
 | `ResidueProfileInput`     | experimental | Profile input accepted by `residueProfile`.                                                                                           |
 | `ResidueProfileUnits`     | experimental | `probability` or `log-probability`.                                                                                                   |
+| `residuePairs`            | experimental | Validate a symmetric residue-pair matrix (residue rows, probability or score units, NaN for unscored pairs, provenance).              |
+| `topResiduePairs`         | experimental | Rank scored pairs at a minimum sequence separation, highest first; ties keep sequence order.                                          |
+| `residuePairColumns`      | experimental | Reduce a pair matrix to `withAttributes` residue columns: coverage, row maximum and the value paired with a query residue.            |
+| `ResiduePairs`            | experimental | Validated pair matrix for one structure topology.                                                                                     |
+| `ResiduePairsInput`       | experimental | Pair matrix input accepted by `residuePairs`.                                                                                         |
+| `ResiduePair`             | experimental | One ranked pair: positions, residue rows and value.                                                                                   |
+| `ResiduePairUnits`        | experimental | `probability` or `score`.                                                                                                             |
 | `ATTRIBUTE_DOMAINS`       | experimental | Shared atom/residue domain registry for built-in and well-known columns.                                                              |
 | `AttributeDomain`         | experimental | Atom or residue row domain for an attribute.                                                                                          |
 | `AttributeValues`         | experimental | Supported numeric typed arrays for attribute values.                                                                                  |

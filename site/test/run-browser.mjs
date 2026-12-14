@@ -2722,6 +2722,36 @@ for (const deviceScaleFactor of [1, 2]) {
         await page.locator(".contact-marker-row").isVisible(),
         false,
       );
+      // Selecting a row recolours the beads by their score with it.
+      const unselected = await structure.screenshot();
+      await clickCell(56, 32);
+      let recoloured = false;
+      for (let tries = 0; tries < 40 && !recoloured; tries++) {
+        await page.waitForTimeout(250);
+        recoloured = !unselected.equals(await structure.screenshot());
+      }
+      assert(recoloured, "the selected row recolours the structure");
+      // The crambin couplings share the page through the residue-pair contract.
+      await page.selectOption("[data-dataset]", "1crn");
+      await page.waitForSelector(
+        '#contact-map-viewport[data-webgpu="ready"] canvas',
+      );
+      await page.waitForFunction(() =>
+        /precision/.test(
+          document.querySelector("#contact-map-precision")?.textContent ?? "",
+        )
+      );
+      assertStringIncludes(
+        await page.locator("#contact-map-precision").textContent(),
+        "Top L/5 long-range precision (separation ≥24): 4/9 (44.44%).",
+      );
+      assertEquals(
+        await page.locator(".contact-plot canvas").getAttribute("width"),
+        "46",
+      );
+      await page.locator(".contact-plot canvas").press("ArrowRight");
+      await page.locator(".contact-plot canvas").press("ArrowRight");
+      assertStringIncludes(await status.textContent(), "Not scored");
       await page.getByRole("main").getByRole("link", { name: "Experiments" })
         .click();
       await page.getByRole("link", { name: "Predicted contact map" }).waitFor();
