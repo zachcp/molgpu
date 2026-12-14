@@ -9,8 +9,11 @@ import {
   attributeColumn,
   attributeNames,
   createStructure,
+  residuePairColumns,
+  residuePairs,
   residueProfile,
   residueProfileColumns,
+  topResiduePairs,
   withAttributes,
   withPositions,
 } from "../src/index.ts";
@@ -227,5 +230,85 @@ Deno.test("residue profiles become residue columns at their own rows", () => {
     () => residueProfileColumns(root, profile, "msa", { letters: "D" }),
     TypeError,
     "not in the alphabet",
+  );
+});
+
+Deno.test("residue pairs rank, reduce and query by residue row", () => {
+  const root = createStructure(fixture());
+  const f = Math.fround;
+  // Positions 0, 1, 2 are residue rows 3, 0, 2; row 1 is uncovered.
+  const input = {
+    residues: Uint32Array.of(3, 0, 2),
+    values: Float32Array.of(NaN, 0.2, 0.5, 0.2, NaN, 0.9, 0.5, 0.9, NaN),
+    units: "probability",
+    provenance: "computed:test",
+  } as const;
+  const pairs = residuePairs(root, input);
+  assertEquals(
+    topResiduePairs(pairs, 2).map(({ i, j, a, b }) => [i, j, a, b]),
+    [[1, 2, 0, 2], [0, 2, 3, 2]],
+  );
+  assertEquals(
+    topResiduePairs(pairs, 5, { minSeparation: 2 }).map((p) => p.value),
+    [f(0.5)],
+  );
+  // Equal values keep sequence order.
+  const tied = residuePairs(root, {
+    ...input,
+    values: Float32Array.of(NaN, 1, 1, 1, NaN, 1, 1, 1, NaN),
+  });
+  assertEquals(
+    topResiduePairs(tied, 3).map(({ i, j }) => [i, j]),
+    [[0, 1], [0, 2], [1, 2]],
+  );
+
+  const column = (data: typeof root, name: string) => [
+    ...attributeColumn(data, name)!.values,
+  ];
+  const near = withAttributes(
+    root,
+    residuePairColumns(root, pairs, "pdnet", { query: 0 }),
+  );
+  assertEquals(column(near, "pdnet:covered"), [1, 0, 1, 1]);
+  assertEquals(column(near, "pdnet:max"), [f(0.9), 0, f(0.9), f(0.5)]);
+  // Pairs with row 0 (position 1); its own unscored diagonal reads 0.
+  assertEquals(column(near, "pdnet:query"), [0, 0, f(0.9), f(0.2)]);
+  const far = withAttributes(
+    root,
+    residuePairColumns(root, pairs, "pdnet", { minSeparation: 2 }),
+  );
+  assertEquals(column(far, "pdnet:max"), [0, 0, f(0.5), f(0.5)]);
+  assertEquals(attributeColumn(far, "pdnet:query"), undefined);
+
+  assertThrows(
+    () =>
+      residuePairs(root, {
+        ...input,
+        values: Float32Array.of(NaN, 0.2, 0.5, 0.3, NaN, 0.9, 0.5, 0.9, NaN),
+      }),
+    TypeError,
+    "not symmetric",
+  );
+  assertThrows(
+    () =>
+      residuePairs(root, {
+        ...input,
+        values: Float32Array.of(NaN, 2, 0.5, 2, NaN, 0.9, 0.5, 0.9, NaN),
+      }),
+    TypeError,
+    "expected a probability",
+  );
+  assertEquals(
+    residuePairs(root, {
+      ...input,
+      units: "score",
+      values: Float32Array.of(NaN, 2, -1, 2, NaN, 0.9, -1, 0.9, NaN),
+    }).units,
+    "score",
+  );
+  assertThrows(
+    () => residuePairColumns(root, pairs, "pdnet", { query: 1 }),
+    TypeError,
+    "not in the matrix",
   );
 });

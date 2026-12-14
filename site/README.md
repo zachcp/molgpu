@@ -168,12 +168,15 @@ sequence and the last column of the CASP RR records, in upper-triangular order:
 row `i` begins at column `i + 5`. These are model scores for a contact within 8
 Å (Cβ, or Cα for glycine), not measured distances. No model runs in the site.
 
-The prototype keeps this one matrix local to the site. It joins 1-based fixture
-positions to the existing polymer trace's `labelSeq` values and checks residue
-identity before enabling picking. This is not a general sequence aligner. A
-second dataset should drive any shared contract, including how to represent
-unmapped positions or multi-chain axes; row reductions and contact arcs can be
-evaluated separately without changing the matrix format.
+`?data=1crn` shows mean-field DCA couplings for crambin instead, computed by
+`scripts/msa-couplings.ts` from the ColabFold UniRef alignment that
+`scripts/msa-profiles.ts` reads (365 sequences, Neff 174, APC-corrected). Their
+top ⌊L/5⌋ long-range precision is 4/9. Both matrices are `@molgpu/table` residue
+pairs: the page ranks top pairs with `topResiduePairs`, colours Cα beads by
+their value with the selected row through `residuePairColumns`, and draws the
+top long-range pairs as lines from the static crystal coordinates. Fixture
+positions join chain A's `labelSeq` values and the page checks each residue's
+identity first; this is not a general sequence aligner.
 
 `#experiments/pluck` treats a protein's Cα trace as an illustrative string. Its
 protein picker reuses the gallery's local crambin, P450, inhibitor-complex and

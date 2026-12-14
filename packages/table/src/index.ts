@@ -59,6 +59,17 @@ export type {
   ResidueProfileUnits,
 } from "./residue-profile.ts";
 export { residueProfile, residueProfileColumns } from "./residue-profile.ts";
+export type {
+  ResiduePair,
+  ResiduePairs,
+  ResiduePairsInput,
+  ResiduePairUnits,
+} from "./residue-pairs.ts";
+export {
+  residuePairColumns,
+  residuePairs,
+  topResiduePairs,
+} from "./residue-pairs.ts";
 export { createStructure, withPositions } from "./structure.ts";
 export { traceTable } from "./trace.ts";
 export { secondaryStructureTrace } from "./secondary-structure.ts";

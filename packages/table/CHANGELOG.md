@@ -7,6 +7,10 @@ for the procedure.
 
 ## [Unreleased]
 
+- Add experimental `residuePairs`, `topResiduePairs` and `residuePairColumns`:
+  symmetric residue-pair matrices (contacts, couplings, attention) with units
+  and provenance, ranked pairs and residue attribute columns.
+
 - Add experimental `residueProfile` and `residueProfileColumns`: per-residue
   letter distributions (such as ProteinMPNN output or MSA frequencies) with
   alphabet, units and provenance, reduced to residue attribute columns.
