@@ -226,3 +226,14 @@ before the model or flow panel releases its buffers.
 On narrow screens, ProteinMPNN controls and probability strips fit the page.
 Dense encoder/decoder flows retain their matrix width inside named, focusable
 scroll regions; use the horizontal scrollbar or keyboard to reach later columns.
+
+ProteinMPNN's two decodes and a precomputed MSA are `@molgpu/table` residue
+profiles. Their entropy and native-letter columns drive the certainty and MSA
+colourings, and the MSA strip and purple bars sit beside the model's outputs.
+`assets/mpnn/msa-profiles.json` holds amino-acid frequencies per SEQRES position
+for 1CRN, 1EMA and both 1A4Y entities, written by `scripts/msa-profiles.ts` from
+a ColabFold MMseqs2 UniRef search (`api.colabfold.com`, mode `env`, December
+2026). Sequences are weighted by 1/(neighbours at ≥80% identity) with one
+uniform pseudo-sequence. The page joins rows through each chain's entity and
+`labelSeq`, checks the residue letter, and hides the MSA views when any model
+position is missing. No alignment runs in the site.

@@ -9,6 +9,8 @@ import {
   attributeColumn,
   attributeNames,
   createStructure,
+  residueProfile,
+  residueProfileColumns,
   withAttributes,
   withPositions,
 } from "../src/index.ts";
@@ -161,5 +163,69 @@ Deno.test("attribute validation rejects invalid names, types, lengths and proven
       }),
     TypeError,
     "finite",
+  );
+});
+
+Deno.test("residue profiles become residue columns at their own rows", () => {
+  const root = createStructure(fixture());
+  // Positions list residue 2 before residue 0; residues 1 and 3 are uncovered.
+  const input = {
+    alphabet: "ABC",
+    residues: Uint32Array.of(2, 0),
+    native: Uint8Array.of(1, 2),
+    values: Float32Array.from(
+      [0.5, 0.25, 0.25, 0, 1, 0],
+      (p) => Math.log(p),
+    ),
+    units: "log-probability",
+    provenance: "imported:test-msa",
+  } as const;
+  const profile = residueProfile(root, input);
+  const data = withAttributes(
+    root,
+    residueProfileColumns(root, profile, "msa", { letters: "A" }),
+  );
+  const column = (name: string) => [...attributeColumn(data, name)!.values];
+  // H = 1.5 ln 2 nats over 3 letters; the one-hot row has none.
+  const h = 1.5 * Math.LN2 / Math.log(3);
+  assertEquals(column("msa:covered"), [1, 0, 1, 0]);
+  assertEquals(column("msa:entropy"), [0, 0, Math.fround(h), 0]);
+  assertEquals(column("msa:native"), [0, 0, 0.25, 0]);
+  assertEquals(column("msa:p-A"), [0, 0, 0.5, 0]);
+  assertEquals(attributeColumn(data, "msa:entropy")?.domain, "residue");
+  assertEquals(
+    attributeColumn(data, "msa:entropy")?.provenance,
+    "imported:test-msa",
+  );
+
+  const probabilities = { ...input, units: "probability" as const };
+  assertThrows(
+    () =>
+      residueProfile(root, {
+        ...probabilities,
+        values: Float32Array.of(0.5, 0.25, 0.2, 0, 1, 0),
+      }),
+    TypeError,
+    "sum to",
+  );
+  assertThrows(
+    () => residueProfile(root, { ...input, residues: Uint32Array.of(2, 2) }),
+    TypeError,
+    "duplicate row",
+  );
+  assertThrows(
+    () => residueProfile(root, { ...input, residues: Uint32Array.of(2, 4) }),
+    TypeError,
+    "outside the structure",
+  );
+  assertThrows(
+    () => residueProfileColumns(createStructure(fixture()), profile, "msa"),
+    TypeError,
+    "another structure",
+  );
+  assertThrows(
+    () => residueProfileColumns(root, profile, "msa", { letters: "D" }),
+    TypeError,
+    "not in the alphabet",
   );
 });

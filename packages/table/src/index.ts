@@ -53,6 +53,12 @@ export {
   attributeNames,
   withAttributes,
 } from "./attributes.ts";
+export type {
+  ResidueProfile,
+  ResidueProfileInput,
+  ResidueProfileUnits,
+} from "./residue-profile.ts";
+export { residueProfile, residueProfileColumns } from "./residue-profile.ts";
 export { createStructure, withPositions } from "./structure.ts";
 export { traceTable } from "./trace.ts";
 export { secondaryStructureTrace } from "./secondary-structure.ts";

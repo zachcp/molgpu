@@ -1923,6 +1923,42 @@ Deno.test("site landing page and maintained gallery routes", async () => {
       await page.locator("#experiment-canvas").getAttribute("data-hovered"),
       String(cysteines.at(-1)),
     );
+    // The precomputed MSA profile joins crambin's SEQRES positions: its strip
+    // shows, and the chosen-aa readout equals the fixture's frequency of Cys.
+    assertEquals(
+      await page.locator("#experiment-canvas").getAttribute("data-msa"),
+      "ready",
+    );
+    assert(await page.locator("[data-map=msa]").isVisible());
+    const msaFixture = JSON.parse(
+      await Deno.readTextFile(
+        new URL("../assets/mpnn/msa-profiles.json", import.meta.url),
+      ),
+    ).profiles.find((p) => p.entry === "1crn");
+    await page.selectOption("[data-letter-picker]", "1");
+    await page.selectOption("[data-metric]", "chosen-msa");
+    // Screenshots of the 3D view scrolled the page; measure the strip again.
+    await stripLocator.scrollIntoViewIfNeeded();
+    const msaStrip = await stripLocator.boundingBox();
+    for (const i of cysteines) {
+      await page.mouse.move(
+        msaStrip.x + msaStrip.width * ((i + 0.5) / 46),
+        msaStrip.y + msaStrip.height / 2,
+      );
+      await page.waitForSelector(`#experiment-canvas[data-hovered="${i}"]`);
+      assertEquals(
+        Number(await page.locator("[data-chosen-value]").textContent()),
+        msaFixture.frequencies[i][1] / 10000,
+        `MSA frequency of Cys at position ${i}`,
+      );
+    }
+    assertEquals(await page.locator("[data-bars] .m").count(), 21);
+    const chosenMsaView = await settled();
+    await page.selectOption("[data-metric]", "msa-conservation");
+    assert(
+      !chosenMsaView.equals(await settled()),
+      "MSA conservation recolours the structure",
+    );
     await page.selectOption("[data-metric]", "conditional");
     assert(await page.locator("[data-chosen]").isHidden());
     // The forward pass steps through the recorded trace and lights its weights.

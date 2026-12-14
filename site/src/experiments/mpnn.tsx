@@ -22,7 +22,7 @@ import { AutoCanvas } from "@use-gpu/webgpu";
 import { AmbientLight, DirectionalLight, Pass } from "@use-gpu/workbench";
 import { annotation, COLOR } from "@molgpu/fields";
 import { and, protein, where } from "@molgpu/select";
-import type { StructureData } from "@molgpu/table";
+import { attributeColumn, type StructureData } from "@molgpu/table";
 import {
   PROTEIN_MPNN_ALPHABET,
   PROTEIN_MPNN_ATOM_PAIRS,
@@ -44,7 +44,12 @@ import { OrbitControls, pageDevice, SharedWebGPU } from "../demos/viewer.tsx";
 import type { Experiment } from "../pages/experiments.tsx";
 import { Heatmap } from "./mpnn/heatmap.ts";
 import { WeightStack } from "./weights/weight-stack.ts";
-import { type MpnnRun, runProteinMpnn, STAGE_TITLES } from "./mpnn/run.ts";
+import {
+  type Decoded,
+  type MpnnRun,
+  runProteinMpnn,
+  STAGE_TITLES,
+} from "./mpnn/run.ts";
 import { ForwardPlayer } from "./mpnn/forward.ts";
 import { edgeFeaturesOf, neighborsOf } from "./mpnn/flow.ts";
 import { type FlowColumn, FlowPanel } from "./mpnn/flow-panel.ts";
@@ -64,6 +69,9 @@ type Metric =
   | "chosen-structure"
   | "chosen-conditional"
   | "certainty"
+  | "msa-native"
+  | "msa-conservation"
+  | "chosen-msa"
   | "activation"
   | "neighbors";
 const METRICS: Record<Metric, string> = {
@@ -72,6 +80,9 @@ const METRICS: Record<Metric, string> = {
   "chosen-structure": "P(chosen aa | backbone)",
   "chosen-conditional": "P(chosen aa | sequence)",
   certainty: "Certainty (1 − entropy)",
+  "msa-native": "MSA frequency of native aa",
+  "msa-conservation": "MSA conservation (1 − entropy)",
+  "chosen-msa": "MSA frequency of chosen aa",
   activation: "Forward-pass step (|activation|)",
   neighbors: "Neighbour graph of hovered residue",
 };
@@ -81,7 +92,15 @@ const CONDITIONING: Partial<Record<Metric, string>> = {
     "backbone-only decode: the model sees N, CA, C and O coordinates and no amino acids",
   "chosen-conditional":
     "conditional decode: each residue sees the backbone and the native amino acid at every other position, never its own",
+  "chosen-msa":
+    "precomputed UniRef alignment: the fraction of homologues with this amino acid at the column, after 80% identity weighting",
 };
+/** Metrics that need the precomputed MSA profile. */
+const MSA_METRICS = new Set<Metric>([
+  "msa-native",
+  "msa-conservation",
+  "chosen-msa",
+]);
 /** Three-letter names of the 20 standard letters; X (unknown) is not offered. */
 const NAMES =
   "Ala Cys Asp Glu Phe Gly His Ile Lys Leu Met Asn Pro Gln Arg Ser Thr Val Trp Tyr"
@@ -145,8 +164,13 @@ const ramp = (t: number): number[] => {
   return [...a.map((v, i) => v + (b[i] - v) * s), 1];
 };
 
-const probabilities = (logProbs: Float32Array, i: number) =>
-  Array.from(logProbs.subarray(i * LETTERS, i * LETTERS + LETTERS), Math.exp);
+const probabilities = (decoded: Decoded, i: number) =>
+  Array.from(
+    decoded.profile.probabilities.subarray(i * LETTERS, i * LETTERS + LETTERS),
+  );
+/** A residue-domain profile column (residueProfileColumns) at model position i. */
+const column = (run: MpnnRun, name: string, i: number) =>
+  attributeColumn(run.profiled, name)!.values[run.input.residues[i]];
 
 /** Per-residue L2 norm of a trace step's values, divided by the largest. */
 const norms = new WeakMap<Float32Array, Float32Array>();
@@ -175,10 +199,11 @@ const chosenProbability = (
   i: number,
   letter: number,
 ) =>
-  Math.exp(
-    (metric === "chosen-structure" ? run.structureOnly : run.conditional)
-      .logProbs[i * LETTERS + letter],
-  );
+  (metric === "chosen-structure"
+    ? run.structureOnly
+    : metric === "chosen-msa"
+    ? run.msa!
+    : run.conditional).profile.probabilities[i * LETTERS + letter];
 
 /** The metric of model position i, in [0, 1]. */
 const metricValue = (
@@ -190,16 +215,13 @@ const metricValue = (
 ) => {
   if (metric === "activation") return stepNorms(run, step)[i];
   if (CONDITIONING[metric]) return chosenProbability(run, metric, i, letter);
-  const native = run.input.sequence[i];
   if (metric === "conditional") {
-    return Math.exp(run.conditional.logProbs[i * LETTERS + native]);
+    return column(run, "mpnn-conditional:native", i);
   }
-  if (metric === "structure") {
-    return Math.exp(run.structureOnly.logProbs[i * LETTERS + native]);
-  }
-  const entropy = probabilities(run.structureOnly.logProbs, i)
-    .reduce((h, p) => p > 0 ? h - p * Math.log(p) : h, 0);
-  return 1 - entropy / Math.log(LETTERS);
+  if (metric === "structure") return column(run, "mpnn:native", i);
+  if (metric === "msa-native") return column(run, "msa:native", i);
+  if (metric === "msa-conservation") return 1 - column(run, "msa:entropy", i);
+  return 1 - column(run, "mpnn:entropy", i);
 };
 
 const atomColors = (
@@ -557,15 +579,17 @@ const STYLE = `
   .mpnn-ramp { display: flex; gap: .35rem; align-items: center; color: #93a4bf; font-size: .75rem; }
   .mpnn-ramp i { flex: 1; height: 8px; border-radius: 2px; background: linear-gradient(90deg, rgb(77 87 140), rgb(87 148 153), rgb(230 209 153)); }
   .mpnn-residue { font-size: 1.05rem; font-weight: 600; margin: .5rem 0 .2rem; }
-  .mpnn-legend { display: flex; gap: .8rem; color: #93a4bf; margin-bottom: .25rem; }
+  .mpnn-legend { display: flex; flex-wrap: wrap; gap: 0 .8rem; color: #93a4bf; margin-bottom: .25rem; }
   .mpnn-legend i { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .25rem; vertical-align: -1px; }
   .mpnn-bars { display: grid; grid-template-columns: 1.1rem 1fr 2.6rem; gap: 1px .35rem; align-items: center; font-variant-numeric: tabular-nums; }
   .mpnn-bars b { font-weight: 500; text-align: center; }
   .mpnn-bars b.native { background: #f5d74c; color: #111; border-radius: 3px; }
-  .mpnn-bar { position: relative; height: 13px; }
-  .mpnn-bar span { position: absolute; left: 0; height: 6px; border-radius: 2px; }
-  .mpnn-bar .s { top: 0; background: #4cc3b5; }
-  .mpnn-bar .c { bottom: 0; background: #f08a4b; }
+  .mpnn-bar { position: relative; height: 13px; display: flex; flex-direction: column; justify-content: space-between; }
+  .mpnn-bar span { flex: 1; max-height: 6px; border-radius: 2px; }
+  .mpnn-bar span + span { margin-top: 1px; }
+  .mpnn-bar .s { background: #4cc3b5; }
+  .mpnn-bar .c { background: #f08a4b; }
+  .mpnn-bar .m { background: #b48cf0; }
   .mpnn-bars small { color: #93a4bf; text-align: right; }
   .mpnn-maps { grid-column: 1 / -1; display: grid; gap: .55rem; min-width: 0; }
   .mpnn-map { min-width: 0; }
@@ -669,19 +693,21 @@ const MAPS = `
     <div class="mpnn-flows" data-flows></div></div>
   <div class="mpnn-map"><p><strong>Structure-only P(aa)</strong>: decoder output with no sequence · residues across, A–X down · hover to select</p><div class="mpnn-strip">${LETTER_GUTTER}<div class="mpnn-heatmap letters"><canvas class="letters" data-map="structure"></canvas></div></div></div>
   <div class="mpnn-map"><p><strong>Conditional P(aa)</strong>: each residue sees every other native residue</p><div class="mpnn-strip">${LETTER_GUTTER}<div class="mpnn-heatmap letters"><canvas class="letters" data-map="conditional"></canvas></div></div></div>
+  <div class="mpnn-map" data-msa-strip hidden><p><strong>MSA frequencies</strong>: precomputed UniRef alignment, the same residues and letters · <span data-msa-source></span></p><div class="mpnn-strip">${LETTER_GUTTER}<div class="mpnn-heatmap letters"><canvas class="letters" data-map="msa"></canvas></div></div></div>
   <div class="mpnn-map"><label><span><strong>Encoder node embeddings h_V</strong>: residues across, 128 channels down</span><select data-layer aria-label="Encoder layer"><option value="0">layer 1</option><option value="1">layer 2</option><option value="2" selected>layer 3 (encoder output)</option></select></label><div class="mpnn-heatmap tall"><canvas class="tall" data-map="nodes"></canvas></div></div>
   <div class="mpnn-map"><label><span><strong>Weights in 3D</strong>: each matrix a slab coloured from its GPU buffer, in forward-pass order · width = inputs, height = outputs (PyTorch [out, in]) · drag to orbit · scroll to zoom · click a plane to show it below</span><span class="mpnn-3d-controls"><span>spacing <input type="range" data-gap min="0.1" max="3" step="0.05" value="0.6" aria-label="Stack spacing"></span><button type="button" data-stack>Unstack</button></span></label><div class="mpnn-3d"><canvas class="weights3d" data-map="weights3d"></canvas><div class="mpnn-tip" data-tip hidden></div></div>
     <p class="mpnn-stats">Current step's activations · residues across, channels down</p>
     <div class="mpnn-heatmap tall"><canvas class="tall" data-map="activation"></canvas></div></div>
   <div class="mpnn-map"><label><span><strong>Weights</strong>: the GPU buffers the forward pass reads · blue negative, orange positive</span><select data-weight aria-label="Weight matrix"></select></label><div class="mpnn-heatmap weight"><canvas class="weight" data-map="weight"></canvas></div></div>`;
 
-/** The hovered residue's two distributions as paired bars. */
+/** The hovered residue's distributions as grouped bars: model, then MSA when present. */
 function residuePanel(data: StructureData, run: MpnnRun, i: number): string {
   const row = run.input.residues[i];
   const { residues, chains } = data.topology;
   const native = run.input.sequence[i];
-  const s = probabilities(run.structureOnly.logProbs, i);
-  const c = probabilities(run.conditional.logProbs, i);
+  const s = probabilities(run.structureOnly, i);
+  const c = probabilities(run.conditional, i);
+  const m = run.msa && probabilities(run.msa, i);
   const top = (p: number[]) => PROTEIN_MPNN_ALPHABET[p.indexOf(Math.max(...p))];
   const bars = [...PROTEIN_MPNN_ALPHABET].map((letter, a) =>
     `<b class="${a === native ? "native" : ""}">${letter}</b>` +
@@ -689,7 +715,11 @@ function residuePanel(data: StructureData, run: MpnnRun, i: number): string {
       (100 * s[a]).toFixed(1)
     }%"></span><span class="c" style="width:${
       (100 * c[a]).toFixed(1)
-    }%"></span></div>` +
+    }%"></span>${
+      m
+        ? `<span class="m" style="width:${(100 * m[a]).toFixed(1)}%"></span>`
+        : ""
+    }</div>` +
     `<small>${(100 * c[a]).toFixed(0)}%</small>`
   ).join("");
   return `<p class="mpnn-residue">${residues.comp[row]} ${
@@ -697,8 +727,12 @@ function residuePanel(data: StructureData, run: MpnnRun, i: number): string {
   } · chain ${chains.authId[residues.chain[row]]}</p>
     <p class="mpnn-stats">Native ${
     PROTEIN_MPNN_ALPHABET[native]
-  } · top backbone-only ${top(s)} · top conditional ${top(c)}</p>
-    <div class="mpnn-legend"><span><i style="background:#4cc3b5"></i>backbone only</span><span><i style="background:#f08a4b"></i>conditional (%)</span></div>
+  } · top backbone-only ${top(s)} · top conditional ${top(c)}${
+    m ? ` · top MSA ${top(m)}` : ""
+  }</p>
+    <div class="mpnn-legend"><span><i style="background:#4cc3b5"></i>backbone only</span><span><i style="background:#f08a4b"></i>conditional (%)</span>${
+    m ? `<span><i style="background:#b48cf0"></i>MSA</span>` : ""
+  }</div>
     <div class="mpnn-bars" data-bars>${bars}</div>`;
 }
 
@@ -810,10 +844,14 @@ export const experiment: Experiment = {
       chosen.hidden = !conditioning;
       if (!conditioning) return;
       const name = NAMES[store.letter];
-      chosenCaption.textContent =
-        `Colour: P(${name}) at each residue, 0 to 1, ` +
-        `read from the model's existing ${conditioning}. ` +
-        `A reference readout of this structure, not a design or mutation score.`;
+      const fromMsa = store.metric === "chosen-msa";
+      const symbol = fromMsa ? `MSA frequency of ${name}` : `P(${name})`;
+      chosenCaption.textContent = fromMsa
+        ? `Colour: ${symbol} at each residue, 0 to 1, from the ${conditioning}. ` +
+          `Conservation among homologues, not a model prediction.`
+        : `Colour: ${symbol} at each residue, 0 to 1, ` +
+          `read from the model's existing ${conditioning}. ` +
+          `A reference readout of this structure, not a design or mutation score.`;
       host.dataset.letter = PROTEIN_MPNN_ALPHABET[store.letter];
       if (!run || !data || store.hovered < 0) {
         chosenReadout.textContent = "";
@@ -823,7 +861,7 @@ export const experiment: Experiment = {
       const { residues } = data.topology;
       chosenReadout.innerHTML = `${residues.comp[row]} ${
         residues.authSeq[row]
-      }: P(${name}) = <output data-chosen-value>${
+      }: ${symbol} = <output data-chosen-value>${
         chosenProbability(run, store.metric, store.hovered, store.letter)
           .toFixed(4)
       }</output>`;
@@ -1009,7 +1047,9 @@ export const experiment: Experiment = {
       const row = map?.rowAt(event) ?? -1;
       if (row >= 0) store.update({ hovered: row });
     };
-    for (const name of ["structure", "conditional", "nodes", "activation"]) {
+    for (
+      const name of ["structure", "conditional", "msa", "nodes", "activation"]
+    ) {
       $<HTMLCanvasElement>(`[data-map=${name}]`).addEventListener(
         "mousemove",
         hoverStrip,
@@ -1028,7 +1068,12 @@ export const experiment: Experiment = {
         .then(async ([structure, device]) => {
           if (!live || request !== generation) return;
           stats.textContent = "Running ProteinMPNN on the GPU…";
-          const current = await runProteinMpnn(device, structure, weightsUrl);
+          const current = await runProteinMpnn(
+            device,
+            structure,
+            weightsUrl,
+            entry.id,
+          );
           if (!live || request !== generation) {
             current.runtime.destroy();
             return;
@@ -1045,10 +1090,23 @@ export const experiment: Experiment = {
             }%`;
           host.dataset.mpnn = "ready";
           host.dataset.recovery = current.recovery.toFixed(3);
-          maps = (["structure", "conditional"] as const).map((name) => {
-            const decoded = name === "structure"
-              ? current.structureOnly
-              : current.conditional;
+          const { msa } = current;
+          $<HTMLElement>("[data-msa-strip]").hidden = !msa;
+          $<HTMLElement>("[data-msa-source]").textContent = msa
+            ? `${msa.sequences} aligned sequences, Neff ${msa.neff.join(" + ")}`
+            : "";
+          // MSA colourings need a profile that covers every model position.
+          for (const option of metricPicker.options) {
+            option.disabled = !msa && MSA_METRICS.has(option.value as Metric);
+          }
+          if (!msa && MSA_METRICS.has(store.metric)) setMetric("conditional");
+          host.dataset.msa = msa ? "ready" : "none";
+          const strips = [
+            ["structure", current.structureOnly],
+            ["conditional", current.conditional],
+            ...(msa ? [["msa", msa] as const] : []),
+          ] as const;
+          maps = strips.map(([name, decoded]) => {
             const map = new Heatmap(
               device,
               $(`[data-map=${name}]`),
