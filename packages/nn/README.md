@@ -101,6 +101,20 @@ catalog for Hugging Face repos (single-file or sharded) and local files, and
 rejects servers that do not honor byte ranges before reading their response
 bodies.
 
+## GPU graph features
+
+`proteinMpnnGraph` builds ProteinMPNN's kNN graph, RBF edge features and
+positional classes on the CPU. `proteinMpnnGraphGpu(runtime, input)` builds the
+same features on the device as WGSL kernels (CB placement, a selection-sort kNN
+that reproduces the CPU neighbour order index for index, the 25-pair RBF, and
+the positional one-hot), returning GPU buffers the encoder reads directly.
+`ProteinMpnn.encodeGpu` runs the forward pass from them, so featurization needs
+neither a CPU pass nor the per-edge RBF upload; it matches `encode` within f32.
+It is async only because its returned `graph` reads the neighbour list and RBF
+back for the decoder's visibility mask and UI diagnostics — the compute path is
+readback-free. `NnRuntime.kernel` runs a custom WGSL kernel into one owned
+output tensor, the extension point these model kernels use.
+
 ## Weight tile summaries
 
 `tileMeanAbs(matrix)` is the CPU reference for mean absolute weight per 32 × 32
@@ -158,50 +172,54 @@ works, slowly).
 _stable_: relied on by other packages and settled. _experimental_: may change in
 0.x minor releases.
 
-| Export                    | Stability    | Description                                                                                       |
-| ------------------------- | ------------ | ------------------------------------------------------------------------------------------------- |
-| `Tensor`                  | experimental | Dense row-major float32 CPU tensor: `shape` and `data`.                                           |
-| `IndexTensor`             | experimental | Dense row-major `Uint32Array` tensor of row indices, such as a `[L, K]` neighbour list.           |
-| `tensor`                  | experimental | Build a `Tensor` from a shape and values (copied), or zero-filled.                                |
-| `indexTensor`             | experimental | Build an `IndexTensor` from a shape and indices (copied).                                         |
-| `elementCount`            | experimental | Number of elements in a shape; rejects non-integer or negative dimensions.                        |
-| `erf`                     | experimental | Error function in double precision, the reference for exact GELU.                                 |
-| `gelu`                    | experimental | Elementwise exact-erf GELU (PyTorch `nn.GELU()` default).                                         |
-| `Activation`              | experimental | Activation fused after `linear`: `"none"` or `"gelu"`.                                            |
-| `linear`                  | experimental | CPU reference of `x Wᵀ + b` with W in PyTorch `[out, in]` layout and an optional fused GELU.      |
-| `LAYER_NORM_EPS`          | experimental | Default LayerNorm epsilon, 1e-5, as in PyTorch.                                                   |
-| `layerNorm`               | experimental | CPU reference LayerNorm over the last axis (biased variance), optionally of `x + residual`.       |
-| `gatherRows`              | experimental | CPU reference row gather `x[index]`, ProteinMPNN's neighbour lookup.                              |
-| `neighborSum`             | experimental | CPU reference masked sum over the K neighbour axis of `[L, K, C]`, divided by a scale.            |
-| `logSoftmax`              | experimental | CPU reference numerically stable log-softmax over the last axis.                                  |
-| `tileMeanAbs`             | experimental | CPU reference mean absolute value per 32 × 32 matrix tile, with partial edge tiles.               |
-| `parseSafetensors`        | experimental | Read a safetensors checkpoint into named f32 tensors (F32, F16 and BF16 inputs).                  |
-| `GpuTensor`               | experimental | A tensor in a `GPUBuffer` (`f32` or `u32`), and whether the runtime owns it.                      |
-| `NnRuntime`               | experimental | Runs the ops as WGSL compute on a caller-supplied `GPUDevice`; owns the buffers it creates.       |
-| `concat`                  | experimental | CPU reference last-axis concatenation; a `[L, C0]` side broadcasts over `[L, K, C1]`.             |
-| `mix`                     | experimental | CPU reference per-row blend `mask * a + (1 - mask) * b`.                                          |
-| `PROTEIN_MPNN_ALPHABET`   | experimental | ProteinMPNN's 21-letter alphabet `ACDEFGHIKLMNPQRSTVWYX`; index 20 is unknown.                    |
-| `BackboneSource`          | experimental | Structure columns `proteinMpnnInput` reads; molgpu's `StructureData` satisfies it.                |
-| `ProteinMpnnInput`        | experimental | Backbone N/CA/C/O, residue index, chain, native sequence and source residue rows.                 |
-| `proteinMpnnInput`        | experimental | Extract ProteinMPNN input from the first model's complete-backbone protein residues.              |
-| `PROTEIN_MPNN_ATOM_PAIRS` | experimental | The 25 backbone atom pairs each edge's RBF features encode, in feature order (16 features each).  |
-| `PROTEIN_MPNN_NEIGHBORS`  | experimental | Neighbours per residue in the published checkpoints (48).                                         |
-| `ProteinMpnnGraph`        | experimental | k-nearest-neighbour graph with RBF and positional edge inputs, for inspecting the model's graph.  |
-| `proteinMpnnGraph`        | experimental | Build the neighbour graph and edge features on the CPU (as upstream `ProteinFeatures`).           |
-| `ProteinMpnn`             | experimental | ProteinMPNN forward pass on an `NnRuntime`, reading weights under their PyTorch state_dict names. |
-| `ProteinMpnnEncoding`     | experimental | Encoder output: graph, GPU neighbours, per-layer node embeddings and final edge embeddings.       |
-| `ProteinMpnnVisibility`   | experimental | Which native residues the decoder sees: `"none"`, `"all-but-self"`, or a decoding order.          |
-| `SafetensorsEntry`        | experimental | One tensor as a safetensors header describes it: dtype, shape and byte range, without data.       |
-| `safetensorsHeaderLength` | experimental | JSON header length from a file's first 8 bytes.                                                   |
-| `readSafetensorsHeader`   | experimental | Tensor names, dtypes and shapes from a safetensors header; the data section need not be present.  |
-| `ModelLayout`             | experimental | Renderer- and data-free stages, ordered by first use from steps or by name heuristics.            |
-| `LayoutStage`             | experimental | One stage of a layout: a label and its matrices.                                                  |
-| `LayoutMatrix`            | experimental | One matrix of a layout: checkpoint name and logical `[rows, columns]` in checkpoint axis order.   |
-| `LayoutStep`              | experimental | A recorded step `layoutFromSteps` reads: stage, layer and the weights it read.                    |
-| `layoutFromSteps`         | experimental | Layout from a recorded forward pass, in the order the weights are first read.                     |
-| `layoutFromNames`         | experimental | Layout from weight names alone, grouping numbered blocks, for models that cannot run here.        |
-| `layoutParameters`        | experimental | Number of weights in a layout's matrices.                                                         |
-| `ProteinMpnnRunOptions`   | experimental | Options for `encode` and `decode`: a trace to record into.                                        |
-| `ProteinMpnnTrace`        | experimental | Records every activation of a forward pass and owns its copies until `release`.                   |
-| `ProteinMpnnStep`         | experimental | One recorded activation: stage, layer, name, weights read, model shape and `[L, C]` values.       |
-| `ProteinMpnnStage`        | experimental | Part of the network a step belongs to: features, encoder, sequence, decoder or output.            |
+| Export                      | Stability    | Description                                                                                                                                               |
+| --------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Tensor`                    | experimental | Dense row-major float32 CPU tensor: `shape` and `data`.                                                                                                   |
+| `IndexTensor`               | experimental | Dense row-major `Uint32Array` tensor of row indices, such as a `[L, K]` neighbour list.                                                                   |
+| `tensor`                    | experimental | Build a `Tensor` from a shape and values (copied), or zero-filled.                                                                                        |
+| `indexTensor`               | experimental | Build an `IndexTensor` from a shape and indices (copied).                                                                                                 |
+| `elementCount`              | experimental | Number of elements in a shape; rejects non-integer or negative dimensions.                                                                                |
+| `erf`                       | experimental | Error function in double precision, the reference for exact GELU.                                                                                         |
+| `gelu`                      | experimental | Elementwise exact-erf GELU (PyTorch `nn.GELU()` default).                                                                                                 |
+| `Activation`                | experimental | Activation fused after `linear`: `"none"` or `"gelu"`.                                                                                                    |
+| `linear`                    | experimental | CPU reference of `x Wᵀ + b` with W in PyTorch `[out, in]` layout and an optional fused GELU.                                                              |
+| `LAYER_NORM_EPS`            | experimental | Default LayerNorm epsilon, 1e-5, as in PyTorch.                                                                                                           |
+| `layerNorm`                 | experimental | CPU reference LayerNorm over the last axis (biased variance), optionally of `x + residual`.                                                               |
+| `gatherRows`                | experimental | CPU reference row gather `x[index]`, ProteinMPNN's neighbour lookup.                                                                                      |
+| `neighborSum`               | experimental | CPU reference masked sum over the K neighbour axis of `[L, K, C]`, divided by a scale.                                                                    |
+| `logSoftmax`                | experimental | CPU reference numerically stable log-softmax over the last axis.                                                                                          |
+| `tileMeanAbs`               | experimental | CPU reference mean absolute value per 32 × 32 matrix tile, with partial edge tiles.                                                                       |
+| `parseSafetensors`          | experimental | Read a safetensors checkpoint into named f32 tensors (F32, F16 and BF16 inputs).                                                                          |
+| `GpuTensor`                 | experimental | A tensor in a `GPUBuffer` (`f32` or `u32`), and whether the runtime owns it.                                                                              |
+| `NnRuntime`                 | experimental | Runs the ops as WGSL compute on a caller-supplied `GPUDevice`; owns the buffers it creates.                                                               |
+| `concat`                    | experimental | CPU reference last-axis concatenation; a `[L, C0]` side broadcasts over `[L, K, C1]`.                                                                     |
+| `mix`                       | experimental | CPU reference per-row blend `mask * a + (1 - mask) * b`.                                                                                                  |
+| `PROTEIN_MPNN_ALPHABET`     | experimental | ProteinMPNN's 21-letter alphabet `ACDEFGHIKLMNPQRSTVWYX`; index 20 is unknown.                                                                            |
+| `BackboneSource`            | experimental | Structure columns `proteinMpnnInput` reads; molgpu's `StructureData` satisfies it.                                                                        |
+| `ProteinMpnnInput`          | experimental | Backbone N/CA/C/O, residue index, chain, native sequence and source residue rows.                                                                         |
+| `proteinMpnnInput`          | experimental | Extract ProteinMPNN input from the first model's complete-backbone protein residues.                                                                      |
+| `PROTEIN_MPNN_ATOM_PAIRS`   | experimental | The 25 backbone atom pairs each edge's RBF features encode, in feature order (16 features each).                                                          |
+| `PROTEIN_MPNN_NEIGHBORS`    | experimental | Neighbours per residue in the published checkpoints (48).                                                                                                 |
+| `ProteinMpnnGraph`          | experimental | k-nearest-neighbour graph with RBF and positional edge inputs, for inspecting the model's graph.                                                          |
+| `proteinMpnnGraph`          | experimental | Build the neighbour graph and edge features on the CPU (as upstream `ProteinFeatures`).                                                                   |
+| `proteinMpnnGraphGpu`       | experimental | Build the same neighbour graph, RBF and positional one-hot on the GPU, returning the buffers the encoder reads.                                           |
+| `ProteinMpnnGpuGraph`       | experimental | GPU feature buffers (neighbours, RBF, positional one-hot) from `proteinMpnnGraphGpu`.                                                                     |
+| `PROTEIN_MPNN_POSITIONS`    | experimental | Positional classes per edge: offsets −32..32 within a chain plus one across chains (66).                                                                  |
+| `PROTEIN_MPNN_RBF_FEATURES` | experimental | RBF features per edge: 25 atom pairs × 16 Gaussian centres (400).                                                                                         |
+| `ProteinMpnn`               | experimental | ProteinMPNN forward pass on an `NnRuntime`, reading weights under their PyTorch state_dict names. `encode` featurizes on the CPU, `encodeGpu` on the GPU. |
+| `ProteinMpnnEncoding`       | experimental | Encoder output: graph, GPU neighbours, per-layer node embeddings and final edge embeddings.                                                               |
+| `ProteinMpnnVisibility`     | experimental | Which native residues the decoder sees: `"none"`, `"all-but-self"`, or a decoding order.                                                                  |
+| `SafetensorsEntry`          | experimental | One tensor as a safetensors header describes it: dtype, shape and byte range, without data.                                                               |
+| `safetensorsHeaderLength`   | experimental | JSON header length from a file's first 8 bytes.                                                                                                           |
+| `readSafetensorsHeader`     | experimental | Tensor names, dtypes and shapes from a safetensors header; the data section need not be present.                                                          |
+| `ModelLayout`               | experimental | Renderer- and data-free stages, ordered by first use from steps or by name heuristics.                                                                    |
+| `LayoutStage`               | experimental | One stage of a layout: a label and its matrices.                                                                                                          |
+| `LayoutMatrix`              | experimental | One matrix of a layout: checkpoint name and logical `[rows, columns]` in checkpoint axis order.                                                           |
+| `LayoutStep`                | experimental | A recorded step `layoutFromSteps` reads: stage, layer and the weights it read.                                                                            |
+| `layoutFromSteps`           | experimental | Layout from a recorded forward pass, in the order the weights are first read.                                                                             |
+| `layoutFromNames`           | experimental | Layout from weight names alone, grouping numbered blocks, for models that cannot run here.                                                                |
+| `layoutParameters`          | experimental | Number of weights in a layout's matrices.                                                                                                                 |
+| `ProteinMpnnRunOptions`     | experimental | Options for `encode` and `decode`: a trace to record into.                                                                                                |
+| `ProteinMpnnTrace`          | experimental | Records every activation of a forward pass and owns its copies until `release`.                                                                           |
+| `ProteinMpnnStep`           | experimental | One recorded activation: stage, layer, name, weights read, model shape and `[L, C]` values.                                                               |
+| `ProteinMpnnStage`          | experimental | Part of the network a step belongs to: features, encoder, sequence, decoder or output.                                                                    |

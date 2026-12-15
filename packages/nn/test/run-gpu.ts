@@ -18,7 +18,10 @@ import {
   neighborSum,
   NnRuntime,
   parseSafetensors,
+  PROTEIN_MPNN_POSITIONS,
   ProteinMpnn,
+  proteinMpnnGraph,
+  proteinMpnnGraphGpu,
   proteinMpnnInput,
   ProteinMpnnTrace,
   type Tensor,
@@ -482,6 +485,102 @@ Deno.test("ProteinMPNN reads its weights from the GPU buffers it exposes", async
     write("W_s.weight", checkpoint.get("W_s.weight")!.data);
     assertEquals(await run("all-but-self"), baseline.all);
     model.release(encoding);
+  } finally {
+    rt.destroy();
+  }
+  await device.queue.onSubmittedWorkDone();
+  assertEquals(errors, [], "uncaptured WebGPU errors");
+});
+
+Deno.test("GPU graph features match the CPU reference on real structures", async (t) => {
+  const { structureFromBcif } = await import("@molgpu/io");
+  const rt = new NnRuntime(device);
+  try {
+    // Two real backbones: 1crn has a single chain, 1a4y has four, which
+    // exercises the across-chain positional class (65).
+    for (const name of ["1crn", "1a4y"]) {
+      await t.step(name, async () => {
+        const input = proteinMpnnInput(
+          await structureFromBcif(
+            await Deno.readFile(
+              new URL(`../../io/test/fixtures/${name}.bcif`, import.meta.url),
+            ),
+          ),
+        );
+        const cpu = proteinMpnnGraph(input);
+        const gpu = proteinMpnnGraphGpu(rt, input);
+        assertEquals(gpu.length, cpu.length);
+        assertEquals(gpu.k, cpu.k);
+        // The neighbour graph must match index for index: any boundary swap
+        // from f32 vs f64 distance would change which residues the encoder
+        // sees, so the forward pass would diverge, not just round.
+        assertEquals([...await rt.read(gpu.neighbors)], [...cpu.neighbors]);
+        // RBF differs only by f32 vs the CPU's f64 distances (worst ~3e-6 on
+        // [0, 1] values), far inside the 1e-3 forward-pass parity tolerance.
+        await expectParity(
+          rt,
+          gpu.rbf,
+          {
+            shape: [cpu.length, cpu.k, cpu.rbf.length / (cpu.length * cpu.k)],
+            data: cpu.rbf,
+          },
+          1e-5,
+        );
+        // The positional one-hot the encoder's edge embedding reads: exactly
+        // one 1 per edge, at the CPU's relative-position class.
+        const positions = PROTEIN_MPNN_POSITIONS;
+        const onehot = new Float32Array(cpu.length * cpu.k * positions);
+        cpu.positional.forEach((cls, e) => onehot[e * positions + cls] = 1);
+        await expectParity(
+          rt,
+          gpu.onehot,
+          { shape: [cpu.length, cpu.k, positions], data: onehot },
+          0,
+        );
+        rt.release(gpu.neighbors, gpu.rbf, gpu.onehot);
+      });
+    }
+  } finally {
+    rt.destroy();
+  }
+  await device.queue.onSubmittedWorkDone();
+  assertEquals(errors, [], "uncaptured WebGPU errors");
+});
+
+Deno.test("GPU-featurized encode matches the CPU-featurized forward pass", async () => {
+  const { structureFromBcif } = await import("@molgpu/io");
+  const fixtures = new URL("./fixtures/", import.meta.url);
+  const rt = new NnRuntime(device);
+  const weights = parseSafetensors(
+    await Deno.readFile(new URL("proteinmpnn_v_48_020.safetensors", fixtures)),
+  );
+  const model = new ProteinMpnn(rt, rt.uploadWeights(weights));
+  try {
+    const input = proteinMpnnInput(
+      await structureFromBcif(
+        await Deno.readFile(
+          new URL("../../io/test/fixtures/1crn.bcif", import.meta.url),
+        ),
+      ),
+    );
+    const cpu = model.encode(input);
+    const gpu = await model.encodeGpu(input);
+    // The GPU builder picked the same neighbours the CPU builder did.
+    assertEquals([...await rt.read(gpu.neighbors)], [...cpu.graph.neighbors]);
+    // Decoding both encodings gives the same log-probabilities within f32:
+    // only the RBF's f32-vs-f64 rounding differs, well under the 1e-3 the
+    // PyTorch parity test allows.
+    let worst = 0;
+    for (const visible of ["none", "all-but-self"] as const) {
+      const a = await rt.read(model.decode(cpu, visible));
+      const b = await rt.read(model.decode(gpu, visible));
+      for (let i = 0; i < a.length; i++) {
+        worst = Math.max(worst, Math.abs(a[i] - b[i]));
+      }
+    }
+    assertLessOrEqual(worst, 1e-3);
+    model.release(cpu);
+    model.release(gpu);
   } finally {
     rt.destroy();
   }

@@ -52,6 +52,24 @@ export const PROTEIN_MPNN_ATOM_PAIRS: readonly string[] = PAIRS.map(
 /** RBF features per edge: 25 atom pairs × 16 centres. */
 export const PROTEIN_MPNN_RBF_FEATURES = PAIRS.length * RBF;
 
+/**
+ * The relative-position class of an edge from residue i to neighbour j: the
+ * clamped sequence offset within one chain (0..64), or 65 across chains. Shared
+ * by the CPU builder and the GPU positional kernel's readback path.
+ */
+export function relativePositionClass(
+  chainI: number,
+  chainJ: number,
+  indexI: number,
+  indexJ: number,
+): number {
+  if (chainI !== chainJ) return 2 * MAX_RELATIVE + 1;
+  return Math.min(
+    Math.max(indexI - indexJ + MAX_RELATIVE, 0),
+    2 * MAX_RELATIVE,
+  );
+}
+
 /** The k-nearest-neighbour graph and per-edge inputs of one structure. */
 export interface ProteinMpnnGraph {
   readonly length: number;
@@ -123,15 +141,12 @@ export function proteinMpnnGraph(
           );
         }
       });
-      positional[edge] = input.chain[i] === input.chain[j]
-        ? Math.min(
-          Math.max(
-            input.residueIndex[i] - input.residueIndex[j] + MAX_RELATIVE,
-            0,
-          ),
-          2 * MAX_RELATIVE,
-        )
-        : 2 * MAX_RELATIVE + 1;
+      positional[edge] = relativePositionClass(
+        input.chain[i],
+        input.chain[j],
+        input.residueIndex[i],
+        input.residueIndex[j],
+      );
     }
   }
   return { length, k, neighbors: graph, rbf, positional };

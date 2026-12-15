@@ -46,9 +46,15 @@ export {
 export {
   PROTEIN_MPNN_ATOM_PAIRS,
   PROTEIN_MPNN_NEIGHBORS,
+  PROTEIN_MPNN_POSITIONS,
+  PROTEIN_MPNN_RBF_FEATURES,
   type ProteinMpnnGraph,
   proteinMpnnGraph,
 } from "./models/protein-mpnn/features.ts";
+export {
+  type ProteinMpnnGpuGraph,
+  proteinMpnnGraphGpu,
+} from "./models/protein-mpnn/features-gpu.ts";
 export {
   ProteinMpnn,
   type ProteinMpnnEncoding,

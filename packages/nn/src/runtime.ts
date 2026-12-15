@@ -283,6 +283,42 @@ export class NnRuntime {
     return y;
   }
 
+  /**
+   * Run a custom WGSL compute kernel into one new owned output tensor. The
+   * bind group is the 8-slot params uniform at binding 0, then each input
+   * buffer, then the output buffer last; `threads` invocations run (default:
+   * the output's element count). Kernels use this module's `PRELUDE_WGSL` and
+   * `ENTRY_WGSL`. An extension point for model-specific kernels, such as
+   * graph featurization, that should live beside their model rather than here.
+   */
+  kernel(
+    key: string,
+    code: string,
+    params: readonly number[],
+    inputs: readonly GpuTensor[],
+    output: {
+      readonly shape: readonly number[];
+      readonly dtype?: "f32" | "u32";
+      readonly label?: string;
+    },
+    threads?: number,
+  ): GpuTensor {
+    this.#live();
+    const out = this.#create(
+      output.shape,
+      output.dtype ?? "f32",
+      output.label ?? key,
+    );
+    this.#dispatch(
+      key,
+      code,
+      params,
+      [...inputs.map((t) => t.buffer), out.buffer],
+      threads ?? elementCount(output.shape),
+    );
+    return out;
+  }
+
   /** A new owned tensor holding x's current values, recorded in dispatch order. */
   copy(x: GpuTensor, label = "copy"): GpuTensor {
     const y = this.#create(x.shape, x.dtype, label);
