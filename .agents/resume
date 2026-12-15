@@ -8,4 +8,9 @@ cd "$repo_root"
 if [[ -s .beads/issues.jsonl ]]; then
   chmod 700 .beads
   BD_ROUTING_MODE=maintainer bd --sandbox bootstrap --yes
+  # Bootstrap names the prefix after the Dolt database (molgpu_sept), and
+  # `bd config set` refuses issue_prefix, so set the tracked IDs' prefix here.
+  if [[ "$(BD_ROUTING_MODE=maintainer bd --sandbox config get issue_prefix)" != molgpu-sept ]]; then
+    BD_ROUTING_MODE=maintainer bd --sandbox rename-prefix molgpu-sept- --repair >/dev/null
+  fi
 fi
