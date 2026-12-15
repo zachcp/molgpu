@@ -82,7 +82,11 @@ ${ENTRY_WGSL} {
   var prevIdx = 0u;
   var started = false;
   for (var e = 0u; e < params.b; e++) {
-    var best = 3.4028235e38;
+    // No sentinel: the found flag guards every best comparison, so best
+    // needs no initial value. A literal above f32 max is a shader-creation
+    // error under Tint, which silently no-ops the kernel in browsers (naga
+    // clamps it, so the Deno parity test did not catch it).
+    var best = 0.0;
     var bestIdx = 0u;
     var found = false;
     for (var j = 0u; j < params.a; j++) {
