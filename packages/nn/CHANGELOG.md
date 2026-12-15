@@ -7,6 +7,14 @@ for the procedure.
 
 ## [Unreleased]
 
+- Add GPU graph featurization: `proteinMpnnGraphGpu` and `ProteinMpnn.encodeGpu`
+  build ProteinMPNN's kNN graph, RBF edge features and positional one-hot as
+  WGSL kernels and run the forward pass from them, with no CPU featurization or
+  per-edge RBF upload. The kNN kernel reproduces the CPU neighbour order index
+  for index; the pass matches `encode` within f32. `NnRuntime.kernel` runs a
+  custom WGSL kernel into one owned output tensor. Also export
+  `PROTEIN_MPNN_POSITIONS` and `PROTEIN_MPNN_RBF_FEATURES`.
+
 - `tileMeanAbs` CPU reference and `NnRuntime.tileMeanAbs` GPU snapshots reduce
   non-empty matrices to 32 × 32 mean-absolute-weight tiles. Aligned input
   windows support buffers above the storage binding limit; partial tiles use

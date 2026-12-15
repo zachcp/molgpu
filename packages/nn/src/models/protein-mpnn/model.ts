@@ -6,9 +6,15 @@ import type { GpuTensor, NnRuntime } from "../../runtime.ts";
 import { indexTensor, tensor } from "../../tensor.ts";
 import {
   PROTEIN_MPNN_POSITIONS,
+  PROTEIN_MPNN_RBF_FEATURES,
   type ProteinMpnnGraph,
   proteinMpnnGraph,
+  relativePositionClass,
 } from "./features.ts";
+import {
+  type ProteinMpnnGpuGraph,
+  proteinMpnnGraphGpu,
+} from "./features-gpu.ts";
 import type { ProteinMpnnInput } from "./input.ts";
 import type { ProteinMpnnStage, ProteinMpnnTrace } from "./trace.ts";
 
@@ -77,44 +83,79 @@ export class ProteinMpnn {
   ): ProteinMpnnEncoding {
     this.#begin(options.trace);
     try {
-      return this.#encode(input);
+      const rt = this.runtime;
+      const graph = proteinMpnnGraph(input);
+      const { length: l, k } = graph;
+      const neighbors = rt.uploadIndex(
+        indexTensor([l, k], graph.neighbors),
+        "mpnn-neighbors",
+      );
+      const onehot = tensor([l, k, PROTEIN_MPNN_POSITIONS]);
+      graph.positional.forEach((p, e) =>
+        onehot.data[e * PROTEIN_MPNN_POSITIONS + p] = 1
+      );
+      return this.#runEncoder(
+        input,
+        graph,
+        neighbors,
+        rt.upload(onehot, "mpnn-onehot"),
+        rt.upload(
+          { shape: [l, k, PROTEIN_MPNN_RBF_FEATURES], data: graph.rbf },
+          "mpnn-rbf",
+        ),
+      );
     } finally {
       this.#trace = null;
     }
   }
 
-  #encode(input: ProteinMpnnInput): ProteinMpnnEncoding {
+  /**
+   * Featurize on the GPU (kNN graph, RBF edge features and positional one-hot)
+   * and run the encoder from those buffers, so the forward pass needs neither a
+   * CPU featurization pass nor the per-edge RBF upload. Matches `encode` within
+   * f32 tolerance. Async only because the returned `graph` reads the neighbour
+   * list and RBF back for the decoder's visibility mask and UI diagnostics; the
+   * compute path itself is readback-free.
+   */
+  async encodeGpu(
+    input: ProteinMpnnInput,
+    options: ProteinMpnnRunOptions = {},
+  ): Promise<ProteinMpnnEncoding> {
+    this.#begin(options.trace);
+    try {
+      const rt = this.runtime;
+      const gpu = proteinMpnnGraphGpu(rt, input);
+      const graph = await readGpuGraph(rt, input, gpu);
+      return this.#runEncoder(input, graph, gpu.neighbors, gpu.onehot, gpu.rbf);
+    } finally {
+      this.#trace = null;
+    }
+  }
+
+  /** Embed the edges and run the encoder layers from GPU feature buffers. */
+  #runEncoder(
+    input: ProteinMpnnInput,
+    graph: ProteinMpnnGraph,
+    neighbors: GpuTensor,
+    onehot: GpuTensor,
+    rbfGpu: GpuTensor,
+  ): ProteinMpnnEncoding {
     const rt = this.runtime, w = this.#w, note = this.#note;
     this.#at("features", -1);
-    const graph = proteinMpnnGraph(input);
-    const { length: l, k } = graph;
-    const neighbors = rt.uploadIndex(
-      indexTensor([l, k], graph.neighbors),
-      "mpnn-neighbors",
-    );
-    const onehot = tensor([l, k, PROTEIN_MPNN_POSITIONS]);
-    graph.positional.forEach((p, e) =>
-      onehot.data[e * PROTEIN_MPNN_POSITIONS + p] = 1
-    );
-    const temps: GpuTensor[] = [];
+    // onehot and rbfGpu are feature buffers this encode consumes, so they are
+    // released with the other temporaries once the edges are embedded.
+    const temps: GpuTensor[] = [onehot, rbfGpu];
     const t = (x: GpuTensor) => (temps.push(x), x);
     const position = t(note(
       "positional embedding",
       ["features.embeddings.linear.weight", "features.embeddings.linear.bias"],
       rt.linear(
-        t(note("positional one-hot", [], rt.upload(onehot))),
+        note("positional one-hot", [], onehot),
         w("features.embeddings.linear.weight"),
         w("features.embeddings.linear.bias"),
       ),
     ));
-    const rbf = t(note(
-      "RBF distances",
-      [],
-      rt.upload({
-        shape: [l, k, graph.rbf.length / (l * k)],
-        data: graph.rbf,
-      }),
-    ));
+    const rbf = note("RBF distances", [], rbfGpu);
     const embedded = t(note(
       "edge embedding",
       ["features.edge_embedding.weight"],
@@ -137,7 +178,7 @@ export class ProteinMpnn {
       ["W_e.weight", "W_e.bias"],
       rt.linear(normed, w("W_e.weight"), w("W_e.bias")),
     );
-    let nodes = t(rt.zeros([l, edges.shape[2]], "mpnn-h_V"));
+    let nodes = t(rt.zeros([graph.length, edges.shape[2]], "mpnn-h_V"));
     const layers: GpuTensor[] = [];
     for (let i = 0; i < this.layers.encoder; i++) {
       const p = `encoder_layers.${i}.`;
@@ -370,6 +411,34 @@ export class ProteinMpnn {
     rt.release(sum, h, hidden, ff);
     return out;
   }
+}
+
+/**
+ * Read a GPU feature graph back into a CPU `ProteinMpnnGraph`: the neighbour
+ * list and RBF the decoder mask and UI diagnostics read, plus the positional
+ * class recomputed from the neighbour list (no distances needed).
+ */
+async function readGpuGraph(
+  rt: NnRuntime,
+  input: ProteinMpnnInput,
+  gpu: ProteinMpnnGpuGraph,
+): Promise<ProteinMpnnGraph> {
+  const { length, k } = gpu;
+  const neighbors = await rt.read(gpu.neighbors) as Uint32Array;
+  const rbf = await rt.read(gpu.rbf) as Float32Array;
+  const positional = new Uint32Array(length * k);
+  for (let i = 0; i < length; i++) {
+    for (let e = 0; e < k; e++) {
+      const j = neighbors[i * k + e];
+      positional[i * k + e] = relativePositionClass(
+        input.chain[i],
+        input.chain[j],
+        input.residueIndex[i],
+        input.residueIndex[j],
+      );
+    }
+  }
+  return { length, k, neighbors, rbf, positional };
 }
 
 /** [L, K] 1 where position i sees neighbour j's amino acid, or null for none. */
