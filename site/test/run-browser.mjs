@@ -1935,6 +1935,32 @@ Deno.test("site landing page and maintained gallery routes", async () => {
         new URL("../assets/mpnn/msa-profiles.json", import.meta.url),
       ),
     ).profiles.find((p) => p.entry === "1crn");
+    // The sequence logo shows the same MSA profile. Each column's height is its
+    // information content in bits, which must equal the value computed directly
+    // from the fixture frequencies: log2(21) - Shannon entropy over 20 letters
+    // (X contributes 0). This checks the heights independently of the app.
+    assert(await page.locator("[data-map=msa-logo]").isVisible());
+    const logoBits = JSON.parse(
+      await page.locator("[data-map=msa-logo]").getAttribute("data-bits"),
+    );
+    assertEquals(logoBits.length, msaFixture.frequencies.length);
+    const maxBits = Math.log2(21);
+    msaFixture.frequencies.forEach((counts, i) => {
+      let entropy = 0;
+      for (const c of counts) {
+        const p = c / 10000;
+        if (p > 0) entropy -= p * Math.log2(p);
+      }
+      assertAlmostEquals(logoBits[i], Math.max(0, maxBits - entropy), 1e-4);
+    });
+    // Hovering a logo column selects that residue, like the strips do.
+    await page.locator("[data-map=msa-logo]").scrollIntoViewIfNeeded();
+    const logoBox = await page.locator("[data-map=msa-logo]").boundingBox();
+    await page.mouse.move(
+      logoBox.x + logoBox.width * ((5 + 0.5) / logoBits.length),
+      logoBox.y + logoBox.height / 2,
+    );
+    await page.waitForSelector('#experiment-canvas[data-hovered="5"]');
     await page.selectOption("[data-letter-picker]", "1");
     await page.selectOption("[data-metric]", "chosen-msa");
     // Screenshots of the 3D view scrolled the page; measure the strip again.
