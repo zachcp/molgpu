@@ -118,7 +118,9 @@ export async function runProteinMpnn(
       throw new Error("ProteinMPNN needs at least two protein residues");
     }
     const trace = new ProteinMpnnTrace(runtime);
-    const encoding = model.encode(input, { trace });
+    // Featurize on the GPU: kNN, RBF and positional one-hot build as WGSL
+    // kernels and feed the encoder with no per-edge RBF upload (molgpu-sept-8ph).
+    const encoding = await model.encodeGpu(input, { trace });
     const decode = async (visible: "none" | "all-but-self") => {
       // Only the conditional decode is recorded, so the trace is one full pass.
       const tensor = model.decode(encoding, visible, input.sequence, {
