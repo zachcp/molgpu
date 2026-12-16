@@ -53,6 +53,7 @@ import {
 import { ForwardPlayer } from "./mpnn/forward.ts";
 import { edgeFeaturesOf, neighborsOf } from "./mpnn/flow.ts";
 import { type FlowColumn, FlowPanel } from "./mpnn/flow-panel.ts";
+import { SequenceLogo } from "./mpnn/sequence-logo.ts";
 
 const STRUCTURES = [
   { id: "1ema", title: "GFP (1EMA)", url: gfpUrl },
@@ -602,6 +603,7 @@ const STYLE = `
   .mpnn-heatmap.letters { height: 147px; }
   .mpnn-heatmap.tall { height: 150px; }
   .mpnn-heatmap.weight { height: 220px; }
+  .mpnn-heatmap.logo { height: 100px; background: #060b16; }
   .mpnn-map canvas.weight { cursor: default; }
   .mpnn-3d { position: relative; height: 440px; }
   .mpnn-map canvas.weights3d { cursor: grab; touch-action: none; }
@@ -694,6 +696,7 @@ const MAPS = `
   <div class="mpnn-map"><p><strong>Structure-only P(aa)</strong>: decoder output with no sequence · residues across, A–X down · hover to select</p><div class="mpnn-strip">${LETTER_GUTTER}<div class="mpnn-heatmap letters"><canvas class="letters" data-map="structure"></canvas></div></div></div>
   <div class="mpnn-map"><p><strong>Conditional P(aa)</strong>: each residue sees every other native residue</p><div class="mpnn-strip">${LETTER_GUTTER}<div class="mpnn-heatmap letters"><canvas class="letters" data-map="conditional"></canvas></div></div></div>
   <div class="mpnn-map" data-msa-strip hidden><p><strong>MSA frequencies</strong>: precomputed UniRef alignment, the same residues and letters · <span data-msa-source></span></p><div class="mpnn-strip">${LETTER_GUTTER}<div class="mpnn-heatmap letters"><canvas class="letters" data-map="msa"></canvas></div></div></div>
+  <div class="mpnn-map" data-msa-logo hidden><p><strong>MSA sequence logo</strong>: the same frequencies as stacked letters · column height is information content in bits (max log₂21 ≈ 4.39), letters coloured by chemistry · hover to select</p><div class="mpnn-heatmap logo"><canvas data-map="msa-logo"></canvas></div></div>
   <div class="mpnn-map"><label><span><strong>Encoder node embeddings h_V</strong>: residues across, 128 channels down</span><select data-layer aria-label="Encoder layer"><option value="0">layer 1</option><option value="1">layer 2</option><option value="2" selected>layer 3 (encoder output)</option></select></label><div class="mpnn-heatmap tall"><canvas class="tall" data-map="nodes"></canvas></div></div>
   <div class="mpnn-map"><label><span><strong>Weights in 3D</strong>: each matrix a slab coloured from its GPU buffer, in forward-pass order · width = inputs, height = outputs (PyTorch [out, in]) · drag to orbit · scroll to zoom · click a plane to show it below</span><span class="mpnn-3d-controls"><span>spacing <input type="range" data-gap min="0.1" max="3" step="0.05" value="0.6" aria-label="Stack spacing"></span><button type="button" data-stack>Unstack</button></span></label><div class="mpnn-3d"><canvas class="weights3d" data-map="weights3d"></canvas><div class="mpnn-tip" data-tip hidden></div></div>
     <p class="mpnn-stats">Current step's activations · residues across, channels down</p>
@@ -750,6 +753,7 @@ export const experiment: Experiment = {
     let nodeMap: Heatmap | null = null;
     let weights3d: WeightStack | null = null;
     let activationMap: Heatmap | null = null;
+    let logo: SequenceLogo | null = null;
     let player: ForwardPlayer | null = null;
     /** Trace step index of each player position, for the current mode. */
     let indices: number[] = [];
@@ -874,6 +878,7 @@ export const experiment: Experiment = {
       for (const map of maps) map.highlight(store.hovered);
       nodeMap?.highlight(store.hovered);
       activationMap?.highlight(store.hovered);
+      logo?.highlight(store.hovered);
       for (const flow of flows) flow.highlight(store.hovered);
     });
 
@@ -887,7 +892,14 @@ export const experiment: Experiment = {
       for (const flow of flows) flow.destroy();
       flows = [];
       for (
-        const map of [...maps, weightMap, nodeMap, activationMap, weights3d]
+        const map of [
+          ...maps,
+          weightMap,
+          nodeMap,
+          activationMap,
+          weights3d,
+          logo,
+        ]
       ) {
         map?.destroy();
       }
@@ -896,6 +908,7 @@ export const experiment: Experiment = {
         nodeMap =
         activationMap =
         weights3d =
+        logo =
           null;
       run?.runtime.destroy();
       run = null;
@@ -1041,14 +1054,21 @@ export const experiment: Experiment = {
     // Hovering any residue-indexed strip selects that residue.
     const hoverStrip = (event: MouseEvent) => {
       const canvas = event.target as HTMLCanvasElement;
-      const map = [...maps, nodeMap, activationMap].find((m) =>
+      const map = [...maps, nodeMap, activationMap, logo].find((m) =>
         m?.canvas === canvas
       );
       const row = map?.rowAt(event) ?? -1;
       if (row >= 0) store.update({ hovered: row });
     };
     for (
-      const name of ["structure", "conditional", "msa", "nodes", "activation"]
+      const name of [
+        "structure",
+        "conditional",
+        "msa",
+        "msa-logo",
+        "nodes",
+        "activation",
+      ]
     ) {
       $<HTMLCanvasElement>(`[data-map=${name}]`).addEventListener(
         "mousemove",
@@ -1092,6 +1112,7 @@ export const experiment: Experiment = {
           host.dataset.recovery = current.recovery.toFixed(3);
           const { msa } = current;
           $<HTMLElement>("[data-msa-strip]").hidden = !msa;
+          $<HTMLElement>("[data-msa-logo]").hidden = !msa;
           $<HTMLElement>("[data-msa-source]").textContent = msa
             ? `${msa.sequences} aligned sequences, Neff ${msa.neff.join(" + ")}`
             : "";
@@ -1122,6 +1143,16 @@ export const experiment: Experiment = {
             map.draw();
             return map;
           });
+          // The MSA frequencies again as a sequence logo: same columns, so it
+          // hovers and highlights like the strips above it.
+          if (msa) {
+            logo = new SequenceLogo(
+              $("[data-map=msa-logo]"),
+              msa.profile.alphabet,
+              msa.profile.probabilities,
+            );
+            logo.draw();
+          }
           weightPicker.replaceChildren(
             ...current.matrices.map((m, i) => new Option(m.label, String(i))),
           );
