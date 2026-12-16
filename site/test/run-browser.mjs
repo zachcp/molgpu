@@ -2752,6 +2752,44 @@ for (const deviceScaleFactor of [1, 2]) {
       await page.locator(".contact-plot canvas").press("ArrowRight");
       await page.locator(".contact-plot canvas").press("ArrowRight");
       assertStringIncludes(await status.textContent(), "Not scored");
+      // The scrubbable ESM-2 attention dataset: a stack of attention heads
+      // reached through the residue-pair contract, with a layer/head scrubber.
+      // It defaults to the best head (L1 H13), whose crystal-contact precision
+      // matches the fixture.
+      await page.selectOption("[data-dataset]", "esm");
+      await page.waitForFunction(() =>
+        /66\.67%/.test(
+          document.querySelector("#contact-map-precision")?.textContent ?? "",
+        )
+      );
+      assertEquals(await page.locator("[data-layer]").inputValue(), "0");
+      assertEquals(await page.locator("[data-head]").inputValue(), "12");
+      assertStringIncludes(
+        await page.locator("[data-head-info]").textContent(),
+        "layer 1, head 13 · best head for crystal contacts",
+      );
+      const esmBest = await page.locator(".contact-plot canvas").screenshot();
+      // Scrubbing to another head rebuilds the whole page: the map redraws, the
+      // precision changes, and the head-info line drops the best-head label.
+      await page.selectOption("[data-layer]", { value: "4" });
+      await page.selectOption("[data-head]", { value: "0" });
+      await page.waitForFunction(() =>
+        /11\.11%/.test(
+          document.querySelector("#contact-map-precision")?.textContent ?? "",
+        )
+      );
+      const headInfo = await page.locator("[data-head-info]").textContent();
+      assertStringIncludes(headInfo, "layer 5, head 1");
+      assert(
+        !headInfo.includes("best head"),
+        "a non-best head is not labelled",
+      );
+      assert(
+        !esmBest.equals(
+          await page.locator(".contact-plot canvas").screenshot(),
+        ),
+        "scrubbing to another head redraws the map",
+      );
       await page.getByRole("main").getByRole("link", { name: "Experiments" })
         .click();
       await page.getByRole("link", { name: "Predicted contact map" }).waitFor();

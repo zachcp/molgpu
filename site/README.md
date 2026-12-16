@@ -178,6 +178,16 @@ top long-range pairs as lines from the static crystal coordinates. Fixture
 positions join chain A's `labelSeq` values and the page checks each residue's
 identity first; this is not a general sequence aligner.
 
+`?data=esm` shows a stack of ESM-2 attention heads for crambin, scrubbed by a
+layer and head picker. Each head is one `@molgpu/table` residue-pair matrix, so
+the same ranking, bead colouring and pair lines drive it; the page opens on the
+head that best recovers crystal contacts (layer 1, head 13: 6/9 top ⌊L/5⌋
+long-range, against the couplings' 4/9) and names it. The fixture
+`assets/contact-map/1crn-esm.json` holds every head's symmetrised, APC-corrected
+map, self-normalised, written by `scripts/esm_attention.py` from ESM-2
+(`esm2_t12_35M_UR50D`); that script needs Python with `torch` and `fair-esm`, so
+it is the one dev-time generator outside Deno. No model runs in the site.
+
 `#experiments/pluck` treats a protein's Cα trace as an illustrative string. Its
 protein picker reuses the gallery's local crambin, P450, inhibitor-complex and
 bacteriorhodopsin structures. Switching proteins resets the wave, residue list
