@@ -4,6 +4,7 @@ import { annotation, COLOR, type Field } from "@molgpu/fields";
 import { atomRows } from "@molgpu/select";
 import {
   activeAtoms,
+  type AttributeProvenance,
   residuePairColumns,
   residuePairs,
   topResiduePairs,
@@ -23,15 +24,51 @@ import crambinUrl from "../../../packages/io/test/fixtures/1crn.bcif?url";
 import mfdca from "../../assets/contact-map/1crn-mfdca.json" with {
   type: "json",
 };
+import esm from "../../assets/contact-map/1crn-esm.json" with {
+  type: "json",
+};
 import { cameraFor, loadStructure } from "../demos/data.ts";
 import { disposeViewer, mountViewer } from "../demos/viewer.tsx";
 import type { Experiment } from "../pages/experiments.tsx";
 
+/** One ESM-2 attention head: its layer and head index and upper-triangular map. */
+interface Head {
+  readonly layer: number;
+  readonly head: number;
+  readonly upper: readonly (readonly number[])[];
+}
+/** A scrubbable stack of residue-pair matrices: ESM-2 attention per layer and head. */
+interface Scrub {
+  readonly model: string;
+  readonly layers: number;
+  /** Heads per layer. */
+  readonly perLayer: number;
+  /** The head with the highest crystal-contact precision, selected by default. */
+  readonly best: { readonly layer: number; readonly head: number };
+  /** Maps in layer-major order, so a head is at `layer * perLayer + head`. */
+  readonly maps: readonly Head[];
+}
 /**
- * Precomputed residue-pair matrices. `upper[i]` begins at column i + 5;
- * positions are 1-based `labelSeq` values of chain A.
+ * A residue-pair dataset: one precomputed matrix (`upper`) or a scrubbable
+ * stack of them (`scrub`). `upper[i]` begins at column i + minSeparation;
+ * positions are 1-based `labelSeq` values of chain A, and stored values are
+ * divided by `scale` (default 1).
  */
-const DATASETS = {
+interface Dataset {
+  readonly title: string;
+  readonly pdb: string;
+  readonly url: string;
+  readonly sequence: string;
+  readonly units: "probability" | "score";
+  readonly provenance: AttributeProvenance;
+  readonly valueLabel: string;
+  readonly scaleLabel: string;
+  readonly notes: string;
+  readonly scale?: number;
+  readonly upper?: readonly (readonly number[])[];
+  readonly scrub?: Scrub;
+}
+const DATASETS: Record<string, Dataset> = {
   "1bdo": {
     title: "1BDO · Biotin carrier domain",
     pdb: "1BDO",
@@ -56,8 +93,28 @@ const DATASETS = {
     notes:
       `Mean-field DCA couplings with APC, computed by <code>scripts/msa-couplings.ts</code> from the ColabFold UniRef alignment the ProteinMPNN page uses (365 sequences). Scores are relative evidence of coupling, not probabilities.`,
   },
-} as const;
-type DatasetId = keyof typeof DATASETS;
+  "esm": {
+    title: "1CRN · ESM-2 attention",
+    pdb: "1CRN",
+    url: crambinUrl,
+    sequence: esm.sequence,
+    units: "score",
+    provenance: `imported:${esm.model}`,
+    valueLabel: "Attention",
+    scaleLabel: "ESM-2 attention (symmetrised + APC), self-normalised",
+    scale: esm.scale,
+    scrub: {
+      model: esm.model,
+      layers: esm.layers,
+      perLayer: esm.heads,
+      best: esm.best,
+      maps: esm.maps,
+    },
+    notes:
+      `Per-head self-attention from <a href="https://github.com/facebookresearch/esm">ESM-2</a> (<code>${esm.model}</code>), symmetrised and APC-corrected, computed by <code>scripts/esm_attention.py</code>. Each head is self-normalised, so scores are relative, not probabilities. No model runs in the site.`,
+  },
+};
+type DatasetId = string;
 
 const selector = "#contact-map-viewport";
 const minSeparation = 5;
@@ -114,12 +171,42 @@ export const experiment: Experiment = {
     "Explore precomputed residue–residue matrices (PDNET contacts for 1BDO, MSA couplings for crambin) alongside their crystal structures.",
   mount(host, params) {
     let live = true;
-    const id: DatasetId = params.get("data") === "1crn" ? "1crn" : "1bdo";
+    const key = params.get("data");
+    const id: DatasetId = key !== null && key in DATASETS ? key : "1bdo";
     const dataset = DATASETS[id];
-    const { sequence, upper } = dataset;
+    const { sequence, scrub } = dataset;
     const size = sequence.length;
-    const raw = (row: number, col: number): number | undefined =>
-      upper[Math.min(row, col)]?.[Math.abs(row - col) - minSeparation];
+    const scale = dataset.scale ?? 1;
+    const headAt = (index: number): readonly (readonly number[])[] =>
+      scrub ? scrub.maps[index].upper : dataset.upper!;
+    // A scrubbable dataset starts on its best head; `upper` and `headIndex`
+    // change as the layer/head controls move, so `raw` and `rebuild` follow.
+    let headIndex = scrub
+      ? scrub.best.layer * scrub.perLayer + scrub.best.head
+      : 0;
+    let upper = headAt(headIndex);
+    const raw = (row: number, col: number): number | undefined => {
+      const v = upper[Math.min(row, col)]
+        ?.[Math.abs(row - col) - minSeparation];
+      return v === undefined ? undefined : v / scale;
+    };
+    const options = (count: number, chosen: number) =>
+      Array.from(
+        { length: count },
+        (_, i) =>
+          `<option value="${i}"${i === chosen ? " selected" : ""}>${
+            i + 1
+          }</option>`,
+      ).join("");
+    // Layer and head pickers, shown only for a scrubbable (ESM) dataset.
+    const scrubControls = scrub
+      ? `<label class="contact-controls">Layer <select data-layer aria-label="Attention layer">${
+        options(scrub.layers, scrub.best.layer)
+      }</select> Head <select data-head aria-label="Attention head">${
+        options(scrub.perLayer, scrub.best.head)
+      }</select></label>
+        <p class="contact-controls" data-head-info></p>`
+      : "";
     host.innerHTML = `<style>
       .experiment:has(.contact-layout) h1 { font-size: clamp(1.9rem, 4vw, 3.15rem); }
       .experiment-canvas:has(.contact-layout) { height: auto; touch-action: auto; background: #0c1525; border: 1px solid #263449; }
@@ -158,6 +245,7 @@ export const experiment: Experiment = {
         }>${d.title}</option>`
       ).join("")
     }</select></label>
+        ${scrubControls}
         <p id="contact-map-help">Click a cell or focus the map and use the arrow keys. Esc clears the selection.</p>
         <div class="contact-map-wrap">
           <div class="contact-plot">
@@ -229,27 +317,8 @@ export const experiment: Experiment = {
         return atom;
       });
       const indices = new Map(alpha.map((atom, i) => [atom, i]));
-      // The matrix as a residue-pair value: unscored (NaN) within the band.
-      const values = new Float32Array(size * size).fill(NaN);
-      for (let i = 0; i < size; i++) {
-        for (let j = i + minSeparation; j < size; j++) {
-          values[i * size + j] = values[j * size + i] = raw(i, j)!;
-        }
-      }
-      const pairs = residuePairs(data, {
-        residues: Uint32Array.from(alpha, (atom) => atoms.residue[atom]),
-        values,
-        units: dataset.units,
-        provenance: dataset.provenance,
-      });
-      // Scores have no fixed range, so they display relative to the largest.
-      let largest = 1;
-      if (dataset.units === "score") {
-        largest = 0;
-        for (const v of values) if (v > largest) largest = v;
-      }
-      const shade = (value: number) =>
-        Math.min(1, Math.max(0, value / largest));
+      // Structure-fixed helpers and render inputs: these do not depend on the
+      // active matrix, so a layer/head change does not recompute them.
       for (const at of host.querySelectorAll("[data-first]")) {
         at.textContent = residues.authSeq[atoms.residue[alpha[0]]];
       }
@@ -283,57 +352,32 @@ export const experiment: Experiment = {
           p[i + 2] - p[j + 2],
         );
       };
-      let observedContacts = 0;
-      for (let row = 0; row < size; row++) {
-        for (let col = 0; col < size; col++) {
-          context.fillStyle = "#35435a";
-          if (row - col >= minSeparation) {
-            const observed = distance(row, col) < cutoff;
-            if (observed) observedContacts++;
-            context.fillStyle = observed ? observedColor : noncontactColor;
-          } else if (col - row >= minSeparation) {
-            const value = shade(raw(row, col)!);
-            const stop = value < 0.5 ? 0 : 1;
-            const mix = value * 2 - stop;
-            const rgb = palette[stop].map((v, i) =>
-              Math.round(v + (palette[stop + 1][i] - v) * mix)
-            );
-            context.fillStyle = `rgb(${rgb.join(",")})`;
-          }
-          context.fillRect(col, row, 1, 1);
-        }
-      }
-      const top = topResiduePairs(pairs, Math.floor(size / 5), {
-        minSeparation: longRange,
+      const residueRows = Uint32Array.from(
+        alpha,
+        (atom) => atoms.residue[atom],
+      );
+      const backbone = atomRows(data, chain);
+      const beads = atomRows(data, alpha);
+      const endpoints = alpha.map((guide) => atomRows(data, [guide]));
+      const camera = cameraFor(data, 1.23);
+      const headInfo = host.querySelector<HTMLElement>("[data-head-info]");
+
+      // Matrix-derived state, rebuilt whenever the active head changes. The
+      // initial all-NaN pairs are replaced by the first `rebuild()`.
+      let pairs = residuePairs(data, {
+        residues: residueRows,
+        values: new Float32Array(size * size).fill(NaN),
+        units: dataset.units,
+        provenance: dataset.provenance,
       });
-      const ranks = new Map(top.map(({ i, j }, k) => [pairKey(i, j), k + 1]));
-      const hits = top.filter(({ i, j }) => distance(i, j) < cutoff).length;
-      // Top pairs as lines between the atoms that define a contact.
-      const lineAt = new Float32Array(top.length * 8);
-      const lineColors = new Float32Array(top.length * 8);
-      top.forEach(({ i, j }, k) => {
-        [i, j].forEach((position, end) => {
-          const a = 3 * contactAtoms[position];
-          lineAt.set(
-            [...data.positions.subarray(a, a + 3), 1],
-            8 * k + 4 * end,
-          );
-          lineColors.set(
-            distance(i, j) < cutoff ? hitLine : missLine,
-            8 * k + 4 * end,
-          );
-        });
-      });
+      let shade = (value: number) => value;
+      let ranks = new Map<number, number>();
+      let lineAt = new Float32Array(0);
+      let lineColors = new Float32Array(0);
       /** Bead colours: each residue's value with the selected row. */
       let colored: { r: number | null; field: Field | number[] } = {
         r: null,
         field: beadColor,
-      };
-      const beadColors = (r: number | null) => {
-        // Moving only the column keeps the row's field, so beads don't re-upload.
-        if (r === colored.r) return colored.field;
-        colored = { r, field: r === null ? beadColor : queryColors(r) };
-        return colored.field;
       };
       const queryColors = (r: number) => {
         const query = residuePairColumns(data, pairs, "pairs", {
@@ -350,14 +394,13 @@ export const experiment: Experiment = {
         }
         return annotation("atom", COLOR, colors);
       };
-      precision.textContent =
-        `${observedContacts} observed contacts (separation ≥5). Top L/5 long-range precision (separation ≥${longRange}): ${hits}/${top.length} (${
-          (100 * hits / top.length).toFixed(2)
-        }%).`;
-      const backbone = atomRows(data, chain);
-      const beads = atomRows(data, alpha);
-      const endpoints = alpha.map((guide) => atomRows(data, [guide]));
-      const camera = cameraFor(data, 1.23);
+      const beadColors = (r: number | null) => {
+        // Moving only the column keeps the row's field, so beads don't re-upload.
+        if (r === colored.r) return colored.field;
+        colored = { r, field: r === null ? beadColor : queryColors(r) };
+        return colored.field;
+      };
+
       let row: number | null = null, col: number | null = null;
       const choose = (r: number | null, c: number | null) => {
         row = r;
@@ -429,6 +472,89 @@ export const experiment: Experiment = {
           { picking: true, fullResolutionPicking: true },
         );
       };
+
+      // Rebuild everything the active matrix drives (map pixels, pairs, top
+      // pairs, lines, precision), then re-render the current selection. Run on
+      // load and on every layer/head change.
+      const rebuild = () => {
+        // The matrix as a residue-pair value: unscored (NaN) within the band.
+        const values = new Float32Array(size * size).fill(NaN);
+        for (let i = 0; i < size; i++) {
+          for (let j = i + minSeparation; j < size; j++) {
+            values[i * size + j] = values[j * size + i] = raw(i, j)!;
+          }
+        }
+        pairs = residuePairs(data, {
+          residues: residueRows,
+          values,
+          units: dataset.units,
+          provenance: dataset.provenance,
+        });
+        // Scores have no fixed range, so they display relative to the largest.
+        let largest = 1;
+        if (dataset.units === "score") {
+          largest = 0;
+          for (const v of values) if (v > largest) largest = v;
+        }
+        shade = (value: number) => Math.min(1, Math.max(0, value / largest));
+        let observedContacts = 0;
+        for (let r2 = 0; r2 < size; r2++) {
+          for (let c2 = 0; c2 < size; c2++) {
+            context.fillStyle = "#35435a";
+            if (r2 - c2 >= minSeparation) {
+              const observed = distance(r2, c2) < cutoff;
+              if (observed) observedContacts++;
+              context.fillStyle = observed ? observedColor : noncontactColor;
+            } else if (c2 - r2 >= minSeparation) {
+              const value = shade(raw(r2, c2)!);
+              const stop = value < 0.5 ? 0 : 1;
+              const mix = value * 2 - stop;
+              const rgb = palette[stop].map((v, i) =>
+                Math.round(v + (palette[stop + 1][i] - v) * mix)
+              );
+              context.fillStyle = `rgb(${rgb.join(",")})`;
+            }
+            context.fillRect(c2, r2, 1, 1);
+          }
+        }
+        const top = topResiduePairs(pairs, Math.floor(size / 5), {
+          minSeparation: longRange,
+        });
+        ranks = new Map(top.map(({ i, j }, k) => [pairKey(i, j), k + 1]));
+        const hits = top.filter(({ i, j }) => distance(i, j) < cutoff).length;
+        // Top pairs as lines between the atoms that define a contact.
+        lineAt = new Float32Array(top.length * 8);
+        lineColors = new Float32Array(top.length * 8);
+        top.forEach(({ i, j }, k) => {
+          [i, j].forEach((position, end) => {
+            const a = 3 * contactAtoms[position];
+            lineAt.set(
+              [...data.positions.subarray(a, a + 3), 1],
+              8 * k + 4 * end,
+            );
+            lineColors.set(
+              distance(i, j) < cutoff ? hitLine : missLine,
+              8 * k + 4 * end,
+            );
+          });
+        });
+        precision.textContent =
+          `${observedContacts} observed contacts (separation ≥5). Top L/5 long-range precision (separation ≥${longRange}): ${hits}/${top.length} (${
+            (100 * hits / top.length).toFixed(2)
+          }%).`;
+        if (scrub && headInfo) {
+          const layer = Math.floor(headIndex / scrub.perLayer);
+          const head = headIndex % scrub.perLayer;
+          const best = layer === scrub.best.layer && head === scrub.best.head;
+          headInfo.textContent = `${scrub.model} · layer ${layer + 1}, head ${
+            head + 1
+          }${best ? " · best head for crystal contacts" : ""}`;
+        }
+        // The matrix changed, so drop the cached bead colouring and re-render.
+        colored = { r: null, field: beadColor };
+        choose(row, col);
+      };
+
       const clamp = (i: number) => Math.max(0, Math.min(size - 1, i));
       canvas.onclick = ({ clientX, clientY }) => {
         const bounds = canvas.getBoundingClientRect();
@@ -457,7 +583,23 @@ export const experiment: Experiment = {
         event.preventDefault();
       };
       linesToggle.onchange = () => choose(row, col);
-      choose(null, null);
+      if (scrub) {
+        const layerPicker = host.querySelector<HTMLSelectElement>(
+          "[data-layer]",
+        )!;
+        const headPicker = host.querySelector<HTMLSelectElement>(
+          "[data-head]",
+        )!;
+        const scrubTo = () => {
+          headIndex = Number(layerPicker.value) * scrub.perLayer +
+            Number(headPicker.value);
+          upper = headAt(headIndex);
+          rebuild();
+        };
+        layerPicker.onchange = scrubTo;
+        headPicker.onchange = scrubTo;
+      }
+      rebuild();
     }).catch((error) => {
       if (live) status.textContent = String(error);
     });
