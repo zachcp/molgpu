@@ -250,3 +250,10 @@ a ColabFold MMseqs2 UniRef search (`api.colabfold.com`, mode `env`, December
 uniform pseudo-sequence. The page joins rows through each chain's entity and
 `labelSeq`, checks the residue letter, and hides the MSA views when any model
 position is missing. No alignment runs in the site.
+
+A sequence logo draws the same MSA profile as stacked letters: each column's
+total height is its information content in bits (log₂21 − Shannon entropy) and
+each letter's height is its probability times that, tallest first, coloured by
+chemistry. It shares the strips' columns, so hovering it selects a residue and a
+3D selection highlights its column. The logo is a 2-D-canvas view
+(`mpnn/sequence-logo.ts`) with the strips' `rowAt`/`highlight`/`draw` surface.
