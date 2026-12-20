@@ -7,6 +7,11 @@ for the procedure.
 
 ## [Unreleased]
 
+- Add experimental `byColumn`: colour atoms by any scalar attribute column on a
+  sequential ramp over a `domain`, lifting a residue column onto atoms by
+  default. The stock path for colouring by a `residueProfileColumns` or
+  `residuePairColumns` column, so pages need no hand-built annotation.
+
 - Clarify package examples, generated API documentation and data contracts;
   remove internal work-tracking shorthand from published documentation.
 

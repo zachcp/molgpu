@@ -11,10 +11,12 @@ import {
   byBfactor,
   byChain,
   byCharge,
+  byColumn,
   byElement,
   bySecondaryStructure,
   bySeq,
   COLOR,
+  type Color,
   columnRange,
   compile,
   evaluate,
@@ -113,7 +115,13 @@ Deno.test("columnRange handles empty and constant columns", () => {
 
 Deno.test("every built-in lowers to WGSL for both targets", () => {
   for (
-    const f of [byElement(), byBfactor(), bySeq({ domain: [0, 1] }), byChain()]
+    const f of [
+      byElement(),
+      byBfactor(),
+      byColumn("msa:entropy"),
+      bySeq({ domain: [0, 1] }),
+      byChain(),
+    ]
   ) {
     assertStrictEquals(compile(f, { domain: "atom" }).valueType, COLOR);
     const linked = compile(f, { domain: "atom", target: "link" });
@@ -175,6 +183,56 @@ Deno.test("byCharge maps charge onto Mol*'s red-white-blue scale", () => {
     TypeError,
     "lift",
   );
+});
+
+Deno.test("byColumn ramps any scalar column, lifting residue columns onto atoms", () => {
+  // Residue-domain columns as residueProfileColumns produces: two residues
+  // (atoms 0,1 -> residue 0; atoms 2,3 -> residue 1).
+  const profiled = withAttributes(data, {
+    "msa:native": {
+      domain: "residue",
+      kind: "scalar",
+      provenance: "imported:test",
+      values: Float32Array.of(0.25, 0.75),
+    },
+    "msa:entropy": {
+      domain: "residue",
+      kind: "scalar",
+      provenance: "imported:test",
+      values: Float32Array.of(0, 1),
+    },
+    "user:atomScore": {
+      domain: "atom",
+      kind: "scalar",
+      provenance: "user",
+      values: Float32Array.of(0, 0.5, 1, 2),
+    },
+  });
+  const BW: [number, Color][] = [[0, [0, 0, 0, 1]], [1, [1, 1, 1, 1]]];
+  // A residue column lifted onto atoms over the default [0, 1] domain.
+  const native = evaluate(byColumn("msa:native", { stops: BW }), profiled);
+  near(native, 0, [0.25, 0.25, 0.25, 1]); // residue 0
+  near(native, 1, [0.25, 0.25, 0.25, 1]); // residue 0, same atom value
+  near(native, 2, [0.75, 0.75, 0.75, 1]); // residue 1
+  // A reversed domain inverts it: entropy -> conservation (1 - entropy).
+  const conservation = evaluate(
+    byColumn("msa:entropy", { domain: [1, 0], stops: BW }),
+    profiled,
+  );
+  near(conservation, 0, [1, 1, 1, 1]); // entropy 0 -> fully conserved
+  near(conservation, 2, [0, 0, 0, 1]); // entropy 1 -> not conserved
+  // The default [0, 1] domain clamps an atom column read directly (lift: false).
+  const direct = evaluate(
+    byColumn("user:atomScore", { lift: false, stops: BW }),
+    profiled,
+  );
+  near(direct, 0, [0, 0, 0, 1]);
+  near(direct, 1, [0.5, 0.5, 0.5, 1]);
+  near(direct, 3, [1, 1, 1, 1]); // 2 clamps to 1
+  // The default stops are the project's sequential slate->teal->sand ramp.
+  near(evaluate(byColumn("msa:entropy"), profiled), 0, [0.3, 0.34, 0.55, 1]);
+  // Lifting needs a residue column; a known atom column is rejected.
+  assertThrows(() => byColumn("bfactor", { lift: true }), TypeError, "lift");
 });
 
 Deno.test("bySecondaryStructure colours atoms by their residue's ssCode", () => {
