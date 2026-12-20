@@ -132,12 +132,31 @@ that call; rebuild it when annotation records or the row layout change.
 
 ## Built-ins and annotation joins
 
-`byElement`, `byBfactor`, `bySeq`, `byChain`, `byCharge` and
+`byElement`, `byBfactor`, `bySeq`, `byColumn`, `byChain`, `byCharge` and
 `bySecondaryStructure` are a small closed set of colour presets composed from
 the primitives (no expression language); choose an explicit domain when
 normalising a field over a selected range. `columnRange(data, name)` is
 available from the package root when a preset needs a range derived from an
 attribute column.
+
+`byColumn(name, options)` is the stock way to colour atoms by any scalar
+attribute column on a sequential ramp, such as the residue columns
+`residueProfileColumns` and `residuePairColumns` (`@molgpu/table`) produce. It
+lifts a residue column onto atoms by default, so colouring by a profile column
+needs no hand-built annotation:
+
+```js
+import { byColumn } from "@molgpu/fields";
+
+// `data` carries residueProfileColumns(..., "msa") columns.
+const conservation = byColumn("msa:entropy", { domain: [1, 0] }); // 1 - entropy
+const nativeProbability = byColumn("msa:native");
+const chosenAla = byColumn("msa:p-A");
+```
+
+A field needing more than one column (a distinct colour for rows a column does
+not cover, several modes, a custom per-row palette) reaches for `annotation` and
+the primitives directly, as the viewer's ProteinMPNN explorer does.
 
 ```js
 import {
@@ -210,6 +229,7 @@ code.
 | `ValueType`                | experimental | Field value type descriptor (kind, components, WGSL type name).                                               |
 | `byBfactor`                | experimental | B-factor on a cool-to-warm ramp.                                                                              |
 | `bySeq`                    | experimental | Residue index on a rainbow ramp.                                                                              |
+| `byColumn`                 | experimental | Any scalar column on a sequential ramp over `domain` (default `[0, 1]`); lifts a residue column onto atoms.   |
 | `byChain`                  | experimental | Chain index from a cyclic palette.                                                                            |
 | `byCharge`                 | experimental | Charge on Mol*'s red-white-blue scale over `[-1, 1]` e; `column` and `lift` read other charge columns.        |
 | `byPotential`              | experimental | Electrostatic potential, red-white-blue over ±`range` (default 15), sampled from a volume or the nearest one. |

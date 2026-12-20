@@ -28,6 +28,8 @@ byChain
   export function byChain(options?: { palette?: ReadonlyArray<Color>; fallback?: Color }): Field;
 byCharge
   export function byCharge(options?: { domain?: readonly [number, number]; stops?: ReadonlyArray<readonly [number, Color]>; column?: string; lift?: boolean }): Field;
+byColumn
+  export function byColumn(column: string, options?: { domain?: readonly [number, number]; stops?: ReadonlyArray<readonly [number, Color]>; lift?: boolean }): Field;
 byElement
   export function byElement(fallback?: Color): Field;
 byPotential

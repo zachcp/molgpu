@@ -38,6 +38,13 @@ const RED_WHITE_BLUE: Stops = [
   [0.5, [1, 1, 1, 1]],
   [1, [51 / 255, 97 / 255, 225 / 255, 1]],
 ];
+// A sequential low->high ramp (slate -> grey teal -> sand): legible on the dark
+// page, no red/green split, for a scalar column over [0, 1].
+const SEQUENTIAL: Stops = [
+  [0, [0.30, 0.34, 0.55, 1]],
+  [0.5, [0.34, 0.58, 0.60, 1]],
+  [1, [0.90, 0.82, 0.60, 1]],
+];
 const RAINBOW: Stops = [
   [0, [0.80, 0.15, 0.15, 1]],
   [0.25, [0.90, 0.70, 0.15, 1]],
@@ -72,6 +79,33 @@ export function byBfactor(
   const { domain = [0, 100], stops = COOL_WARM } = options;
   return colormap(
     linear(attribute("bfactor"), { domain, overflow: "clamp" }),
+    stops,
+  );
+}
+
+/**
+ * Colour atoms by a scalar attribute column through a sequential colormap, over
+ * `domain` (default [0, 1]) with `clamp` overflow. Reads a residue column onto
+ * atoms by default (`lift: true`), as `residueProfileColumns` and
+ * `residuePairColumns` produce (`msa:entropy`, `pdnet:max`, ...); pass
+ * `lift: false` for an atom column. A reversed `domain` such as [1, 0] inverts
+ * it, so entropy becomes conservation. Auto-range with
+ * `columnRange(data, column)`.
+ */
+export function byColumn(
+  column: string,
+  options: {
+    domain?: readonly [number, number];
+    stops?: ReadonlyArray<readonly [number, Color]>;
+    lift?: boolean;
+  } = {},
+): Field {
+  const { domain = [0, 1], stops = SEQUENTIAL, lift = true } = options;
+  return colormap(
+    linear(attribute(column, { domain: "atom", lift }), {
+      domain,
+      overflow: "clamp",
+    }),
     stops,
   );
 }

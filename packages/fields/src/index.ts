@@ -33,6 +33,7 @@ export {
   byBfactor,
   byChain,
   byCharge,
+  byColumn,
   byElement,
   byPotential,
   bySecondaryStructure,
