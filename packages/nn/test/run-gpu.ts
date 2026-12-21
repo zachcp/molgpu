@@ -26,6 +26,7 @@ import {
   ProteinMpnnTrace,
   type Tensor,
   tensor,
+  TOP_PAIRS_EMPTY,
 } from "../src/index.ts";
 
 const adapter = await navigator.gpu?.requestAdapter();
@@ -261,6 +262,84 @@ Deno.test("nn runtime owns its tensors and leaves wrapped buffers alone", async 
   assertEquals([...await second.read(copy)], [1, 3]);
   second.destroy();
   external.destroy();
+  await device.queue.onSubmittedWorkDone();
+  assertEquals(errors, [], "uncaptured WebGPU errors");
+});
+
+Deno.test("GPU top pairs rank each head like topResiduePairs", async () => {
+  const { structureFromBcif } = await import("@molgpu/io");
+  const { residuePairs, topResiduePairs } = await import("@molgpu/table");
+  const data = await structureFromBcif(
+    await Deno.readFile(
+      new URL("../../io/test/fixtures/1crn.bcif", import.meta.url),
+    ),
+  );
+  const span = 24, heads = 6, minSeparation = 5, k = 7;
+  const residues = Uint32Array.from({ length: span }, (_, i) => i);
+  // Small integer scores force many ties among the top pairs, so the GPU result
+  // only matches topResiduePairs if it breaks ties by sequence order too. Some
+  // scored entries are NaN holes, which both the kernel and the oracle skip,
+  // and the last head keeps too few pairs to fill k ranks.
+  let seed = 7;
+  const rand = () =>
+    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) /
+    2 ** 32;
+  const stack = new Float32Array(heads * span * span);
+  const matrices: Float32Array[] = [];
+  for (let h = 0; h < heads; h++) {
+    const values = new Float32Array(span * span).fill(NaN);
+    for (let i = 0; i < span; i++) {
+      for (let j = i + minSeparation; j < span; j++) {
+        const sparse = h === heads - 1
+          ? !(i < 3 && j === i + minSeparation) // only (0,5), (1,6), (2,7)
+          : (i * 5 + j) % 13 === 0;
+        const v = sparse ? NaN : Math.round(rand() * 4);
+        values[i * span + j] = values[j * span + i] = v;
+      }
+    }
+    values.forEach((v, idx) => stack[h * span * span + idx] = v);
+    matrices.push(values);
+  }
+
+  const rt = new NnRuntime(device);
+  try {
+    const gpu = rt.topPairs(
+      rt.upload({ shape: [heads, span, span], data: stack }),
+      { k, minSeparation },
+    );
+    const out = await rt.read(gpu) as Uint32Array;
+    let sawTies = false, sawEmpty = false;
+    for (let h = 0; h < heads; h++) {
+      const pairs = residuePairs(data, {
+        residues,
+        values: matrices[h],
+        units: "score",
+        provenance: "computed:test",
+      });
+      const expected = topResiduePairs(pairs, k, { minSeparation });
+      for (let r = 0; r < k; r++) {
+        const slot = out[h * k + r];
+        if (r < expected.length) {
+          const { i, j, value } = expected[r];
+          assertEquals(slot, i * span + j, `head ${h} rank ${r} index`);
+          assertEquals(
+            stack[h * span * span + slot],
+            value,
+            `head ${h} rank ${r} value`,
+          );
+          if (r > 0 && expected[r - 1].value === value) sawTies = true;
+        } else {
+          assertEquals(slot, TOP_PAIRS_EMPTY, `head ${h} rank ${r} empty`);
+          sawEmpty = true;
+        }
+      }
+    }
+    // The fixture must actually exercise tie-breaking and the empty sentinel.
+    assert(sawTies, "tied top values");
+    assert(sawEmpty, "a head with fewer than k scored pairs");
+  } finally {
+    rt.destroy();
+  }
   await device.queue.onSubmittedWorkDone();
   assertEquals(errors, [], "uncaptured WebGPU errors");
 });
