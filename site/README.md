@@ -257,3 +257,13 @@ each letter's height is its probability times that, tallest first, coloured by
 chemistry. It shares the strips' columns, so hovering it selects a residue and a
 3D selection highlights its column. The logo is a 2-D-canvas view
 (`mpnn/sequence-logo.ts`) with the strips' `rowAt`/`highlight`/`draw` surface.
+
+The "ESM Δ of chosen aa" metric colours the structure by a precomputed ESM-2
+masked-marginal scan, a `@molgpu/table` residue scores value (wild-type-relative
+log-ratios in `delta` units, not a profile). `assets/mpnn/1crn-esm-dms.json`
+holds the 46×20 scan for 1CRN, written by `scripts/esm_masked_marginals.py` from
+`esm2_t12_35M_UR50D` (native letters score 0). `mpnn/esm-scores.ts` joins it to
+model positions through `labelSeq`, checks the residue letter, and hides the
+metric when any position is missing. The amino-acid picker chooses the
+substitution; a diverging ramp centred on the wild type shows blue for depleted
+and orange for favoured. No model runs in the site.

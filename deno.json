@@ -18,6 +18,7 @@
       "packages/dynamics/scripts/upstream",
       "site/test/fixtures/interaction-morph/kit_imatinib.detailed.graph.json",
       "site/assets/mpnn/msa-profiles.json",
+      "site/assets/mpnn/1crn-esm-dms.json",
       "site/assets/contact-map/1crn-mfdca.json",
       "site/assets/contact-map/1crn-esm.json"
     ]

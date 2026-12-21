@@ -13,6 +13,8 @@ import {
   residuePairs,
   residueProfile,
   residueProfileColumns,
+  residueScoreColumns,
+  residueScores,
   topResiduePairs,
   withAttributes,
   withPositions,
@@ -310,5 +312,80 @@ Deno.test("residue pairs rank, reduce and query by residue row", () => {
     () => residuePairColumns(root, pairs, "pdnet", { query: 1 }),
     TypeError,
     "not in the matrix",
+  );
+});
+
+Deno.test("residue scores keep wild-type-relative deltas and reduce to columns", () => {
+  const root = createStructure(fixture());
+  const f = Math.fround;
+  // Positions 0, 1 are residue rows 2, 0 (rows 1, 3 uncovered). alphabet ABC;
+  // native B (1) at row 2, native C (2) at row 0; delta is 0 at the native.
+  const input = {
+    alphabet: "ABC",
+    residues: Uint32Array.of(2, 0),
+    native: Uint8Array.of(1, 2),
+    values: Float32Array.of(0.5, 0, -1.2, -0.3, 0.4, 0),
+    units: "delta",
+    provenance: "gpu:esm2-masked",
+  } as const;
+  const scores = residueScores(root, input);
+  assertEquals(scores.units, "delta");
+  // slice() copies the caller's array.
+  input.values[0] = 99;
+  assertEquals([...scores.values].slice(0, 3), [f(0.5), 0, f(-1.2)]);
+
+  const column = (data: typeof root, name: string) => [
+    ...attributeColumn(data, name)!.values,
+  ];
+  const data = withAttributes(
+    root,
+    residueScoreColumns(root, scores, "esm", { letters: "A" }),
+  );
+  assertEquals(column(data, "esm:covered"), [1, 0, 1, 0]);
+  // best is the largest non-native substitution score per covered residue.
+  assertEquals(column(data, "esm:best"), [f(0.4), 0, f(0.5), 0]);
+  // s-A is letter A's signed score, lifted to its residue row.
+  assertEquals(column(data, "esm:s-A"), [f(-0.3), 0, f(0.5), 0]);
+  assertEquals(attributeColumn(data, "esm:native"), undefined);
+
+  // A delta that is not 0 at the native letter is rejected.
+  assertThrows(
+    () =>
+      residueScores(root, {
+        ...input,
+        values: Float32Array.of(0.5, 0, -1.2, -0.3, 0.4, 0.1),
+      }),
+    TypeError,
+    "delta must be 0",
+  );
+  // score units carry any finite value, including a non-zero native entry.
+  assertEquals(
+    residueScores(root, {
+      ...input,
+      units: "score",
+      values: Float32Array.of(0.5, 2, -1.2, -0.3, 0.4, 3),
+    }).units,
+    "score",
+  );
+  // A non-finite score is rejected.
+  assertThrows(
+    () =>
+      residueScores(root, {
+        ...input,
+        units: "score",
+        values: Float32Array.of(0.5, 0, Infinity, -0.3, 0.4, 0),
+      }),
+    TypeError,
+    "finite",
+  );
+  assertThrows(
+    () => residueScores(root, { ...input, residues: Uint32Array.of(2, 2) }),
+    TypeError,
+    "duplicate row",
+  );
+  assertThrows(
+    () => residueScoreColumns(root, scores, "esm", { letters: "D" }),
+    TypeError,
+    "not in the alphabet",
   );
 });

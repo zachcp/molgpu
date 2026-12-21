@@ -70,6 +70,12 @@ export {
   residuePairs,
   topResiduePairs,
 } from "./residue-pairs.ts";
+export type {
+  ResidueScores,
+  ResidueScoresInput,
+  ResidueScoreUnits,
+} from "./residue-scores.ts";
+export { residueScoreColumns, residueScores } from "./residue-scores.ts";
 export { createStructure, withPositions } from "./structure.ts";
 export { traceTable } from "./trace.ts";
 export { secondaryStructureTrace } from "./secondary-structure.ts";

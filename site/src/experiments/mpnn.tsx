@@ -73,6 +73,7 @@ type Metric =
   | "msa-native"
   | "msa-conservation"
   | "chosen-msa"
+  | "chosen-esm"
   | "activation"
   | "neighbors";
 const METRICS: Record<Metric, string> = {
@@ -84,6 +85,7 @@ const METRICS: Record<Metric, string> = {
   "msa-native": "MSA frequency of native aa",
   "msa-conservation": "MSA conservation (1 − entropy)",
   "chosen-msa": "MSA frequency of chosen aa",
+  "chosen-esm": "ESM Δ of chosen aa",
   activation: "Forward-pass step (|activation|)",
   neighbors: "Neighbour graph of hovered residue",
 };
@@ -95,6 +97,8 @@ const CONDITIONING: Partial<Record<Metric, string>> = {
     "conditional decode: each residue sees the backbone and the native amino acid at every other position, never its own",
   "chosen-msa":
     "precomputed UniRef alignment: the fraction of homologues with this amino acid at the column, after 80% identity weighting",
+  "chosen-esm":
+    "precomputed ESM-2 masked-marginal scan: log P(substitution) − log P(wild type) from a masked forward pass per residue",
 };
 /** Metrics that need the precomputed MSA profile. */
 const MSA_METRICS = new Set<Metric>([
@@ -102,6 +106,8 @@ const MSA_METRICS = new Set<Metric>([
   "msa-conservation",
   "chosen-msa",
 ]);
+/** Metrics that need the precomputed ESM masked-marginal scan. */
+const ESM_METRICS = new Set<Metric>(["chosen-esm"]);
 /** Three-letter names of the 20 standard letters; X (unknown) is not offered. */
 const NAMES =
   "Ala Cys Asp Glu Phe Gly His Ile Lys Leu Met Asn Pro Gln Arg Ser Thr Val Trp Tyr"
@@ -164,6 +170,18 @@ const ramp = (t: number): number[] => {
   const s = x < 1 ? x : x - 1;
   return [...a.map((v, i) => v + (b[i] - v) * s), 1];
 };
+// Diverging ramp for wild-type-relative scores: blue depleted, grey neutral,
+// orange favoured, over [-1, 1] where 0 is the wild type.
+const DIVERGE = [[0.36, 0.5, 0.9], [0.48, 0.5, 0.56], [0.95, 0.6, 0.28]];
+const diverge = (t: number): number[] => {
+  const x = Math.min(1, Math.max(-1, t));
+  const [a, b] = x < 0 ? [DIVERGE[1], DIVERGE[0]] : [DIVERGE[1], DIVERGE[2]];
+  const s = Math.abs(x);
+  return [...a.map((v, i) => v + (b[i] - v) * s), 1];
+};
+/** The ESM Δ of `letter` at model position i, from the esm:s-<letter> column. */
+const esmDelta = (run: MpnnRun, i: number, letter: number): number =>
+  letter < 20 ? column(run, `esm:s-${PROTEIN_MPNN_ALPHABET[letter]}`, i) : 0;
 
 const probabilities = (decoded: Decoded, i: number) =>
   Array.from(
@@ -236,6 +254,20 @@ const atomColors = (
   const { atoms } = data.topology;
   const colors = new Float32Array(atoms.count * 4);
   const cache = new Map<number, number[]>();
+  if (metric === "chosen-esm" && run.esm) {
+    // Signed log-ratio vs the wild type on a diverging ramp, 0 at the centre.
+    const scale = run.esm.scale;
+    for (let atom = 0; atom < atoms.count; atom++) {
+      const i = run.position[atoms.residue[atom]];
+      let color = OTHER;
+      if (i >= 0) {
+        color = cache.get(i) ?? diverge(esmDelta(run, i, letter) / scale);
+        cache.set(i, color);
+      }
+      colors.set(color, 4 * atom);
+    }
+    return colors;
+  }
   if (metric === "neighbors") {
     // Nearest neighbours blue through sand to red at the K-th; others grey.
     const { k } = run.encoding.graph;
@@ -840,6 +872,8 @@ export const experiment: Experiment = {
     const chosen = $<HTMLElement>("[data-chosen]");
     const chosenCaption = $<HTMLElement>("[data-chosen-caption]");
     const chosenReadout = $<HTMLElement>("[data-chosen-readout]");
+    const rampBar = $<HTMLElement>(".mpnn-ramp i");
+    const rampEnds = layout.querySelectorAll<HTMLElement>(".mpnn-ramp span");
 
     let data: StructureData | null = null;
     /** Label the chosen-aa colouring and read out its value at the hovered residue. */
@@ -849,13 +883,30 @@ export const experiment: Experiment = {
       if (!conditioning) return;
       const name = NAMES[store.letter];
       const fromMsa = store.metric === "chosen-msa";
-      const symbol = fromMsa ? `MSA frequency of ${name}` : `P(${name})`;
-      chosenCaption.textContent = fromMsa
+      const fromEsm = store.metric === "chosen-esm";
+      // ESM scores are a signed log-ratio vs the wild type on a diverging ramp;
+      // the model and MSA metrics are a 0-to-1 value on the sequential ramp.
+      const symbol = fromEsm
+        ? `ESM Δ for ${name}`
+        : fromMsa
+        ? `MSA frequency of ${name}`
+        : `P(${name})`;
+      chosenCaption.textContent = fromEsm
+        ? `Colour: log P(${name}) − log P(wild type) at each residue, from the ` +
+          `${conditioning}. Blue is depleted, orange is favoured, and the wild ` +
+          `type is 0. A precomputed scan, not a design score.`
+        : fromMsa
         ? `Colour: ${symbol} at each residue, 0 to 1, from the ${conditioning}. ` +
           `Conservation among homologues, not a model prediction.`
         : `Colour: ${symbol} at each residue, 0 to 1, ` +
           `read from the model's existing ${conditioning}. ` +
           `A reference readout of this structure, not a design or mutation score.`;
+      // The diverging ramp swatch for ESM, the sequential CSS default otherwise.
+      rampBar.style.background = fromEsm
+        ? "linear-gradient(90deg, rgb(92 128 230), rgb(122 128 143), rgb(242 153 71))"
+        : "";
+      rampEnds[0].textContent = fromEsm ? "depleted" : "0";
+      rampEnds[1].textContent = fromEsm ? "favoured" : "1";
       host.dataset.letter = PROTEIN_MPNN_ALPHABET[store.letter];
       if (!run || !data || store.hovered < 0) {
         chosenReadout.textContent = "";
@@ -863,12 +914,16 @@ export const experiment: Experiment = {
       }
       const row = run.input.residues[store.hovered];
       const { residues } = data.topology;
+      const shown = fromEsm
+        ? (() => {
+          const v = esmDelta(run, store.hovered, store.letter);
+          return `${v >= 0 ? "+" : ""}${v.toFixed(3)}`;
+        })()
+        : chosenProbability(run, store.metric, store.hovered, store.letter)
+          .toFixed(4);
       chosenReadout.innerHTML = `${residues.comp[row]} ${
         residues.authSeq[row]
-      }: ${symbol} = <output data-chosen-value>${
-        chosenProbability(run, store.metric, store.hovered, store.letter)
-          .toFixed(4)
-      }</output>`;
+      }: ${symbol} = <output data-chosen-value>${shown}</output>`;
     };
     const unsubscribe = store.subscribe(() => {
       showChosen();
@@ -1110,18 +1165,24 @@ export const experiment: Experiment = {
             }%`;
           host.dataset.mpnn = "ready";
           host.dataset.recovery = current.recovery.toFixed(3);
-          const { msa } = current;
+          const { msa, esm } = current;
           $<HTMLElement>("[data-msa-strip]").hidden = !msa;
           $<HTMLElement>("[data-msa-logo]").hidden = !msa;
           $<HTMLElement>("[data-msa-source]").textContent = msa
             ? `${msa.sequences} aligned sequences, Neff ${msa.neff.join(" + ")}`
             : "";
-          // MSA colourings need a profile that covers every model position.
+          // MSA and ESM colourings each need a fixture covering every position.
           for (const option of metricPicker.options) {
-            option.disabled = !msa && MSA_METRICS.has(option.value as Metric);
+            const metric = option.value as Metric;
+            option.disabled = (!msa && MSA_METRICS.has(metric)) ||
+              (!esm && ESM_METRICS.has(metric));
           }
-          if (!msa && MSA_METRICS.has(store.metric)) setMetric("conditional");
+          if (
+            (!msa && MSA_METRICS.has(store.metric)) ||
+            (!esm && ESM_METRICS.has(store.metric))
+          ) setMetric("conditional");
           host.dataset.msa = msa ? "ready" : "none";
+          host.dataset.esm = esm ? "ready" : "none";
           const strips = [
             ["structure", current.structureOnly],
             ["conditional", current.conditional],
