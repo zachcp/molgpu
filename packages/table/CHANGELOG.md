@@ -7,6 +7,11 @@ for the procedure.
 
 ## [Unreleased]
 
+- Add experimental `residueScores` and `residueScoreColumns`: wild-type-relative
+  substitution scores (such as a deep-mutational scan or an ESM masked-marginal
+  scan) that do not sum to 1, with `delta`/`score` units and provenance, reduced
+  to coverage, best-substitution and chosen-substitution residue columns.
+
 - Add experimental `residuePairs`, `topResiduePairs` and `residuePairColumns`:
   symmetric residue-pair matrices (contacts, couplings, attention) with units
   and provenance, ranked pairs and residue attribute columns.

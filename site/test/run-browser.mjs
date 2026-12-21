@@ -1985,6 +1985,44 @@ Deno.test("site landing page and maintained gallery routes", async () => {
       !chosenMsaView.equals(await settled()),
       "MSA conservation recolours the structure",
     );
+    // Precomputed ESM-2 masked-marginal scores: a wild-type-relative
+    // residueScores value coloured by a chosen substitution. The readout must
+    // equal the fixture's delta, and switching the amino acid must recolour.
+    assertEquals(
+      await page.locator("#experiment-canvas").getAttribute("data-esm"),
+      "ready",
+    );
+    const esmFixture = JSON.parse(
+      await Deno.readTextFile(
+        new URL("../assets/mpnn/1crn-esm-dms.json", import.meta.url),
+      ),
+    );
+    // The ESM metric reveals the amino-acid picker; choose Met (index 10).
+    await page.selectOption("[data-metric]", "chosen-esm");
+    await page.selectOption("[data-letter-picker]", "10");
+    assertStringIncludes(
+      await page.locator("[data-chosen-caption]").textContent(),
+      "log P(Met)",
+    );
+    await stripLocator.scrollIntoViewIfNeeded();
+    const esmStrip = await stripLocator.boundingBox();
+    await page.mouse.move(
+      esmStrip.x + esmStrip.width * (0.5 / 46),
+      esmStrip.y + esmStrip.height / 2,
+    );
+    await page.waitForSelector('#experiment-canvas[data-hovered="0"]');
+    assertAlmostEquals(
+      Number(await page.locator("[data-chosen-value]").textContent()),
+      esmFixture.scores[0][esmFixture.alphabet.indexOf("M")],
+      2e-3,
+    );
+    const esmMetView = await settled();
+    await page.selectOption("[data-letter-picker]", "1"); // Cys
+    await page.waitForSelector('#experiment-canvas[data-letter="C"]');
+    assert(
+      !esmMetView.equals(await settled()),
+      "choosing another substitution recolours the ESM view",
+    );
     await page.selectOption("[data-metric]", "conditional");
     assert(await page.locator("[data-chosen]").isHidden());
     // The forward pass steps through the recorded trace and lights its weights.

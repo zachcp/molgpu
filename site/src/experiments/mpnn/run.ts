@@ -19,11 +19,16 @@ import {
   type ResidueProfile,
   residueProfile,
   residueProfileColumns,
+  residueScoreColumns,
   type StructureData,
   withAttributes,
 } from "@molgpu/table";
 import { oneHot } from "./flow.ts";
 import { type MsaProfile, msaProfile } from "./msa.ts";
+import { type EsmScores, esmScores } from "./esm-scores.ts";
+
+/** The letters an ESM masked-marginal scan scores: the 20 standard amino acids. */
+const DMS_LETTERS = PROTEIN_MPNN_ALPHABET.slice(0, 20);
 
 /** A GPU matrix a heatmap can bind, with its display scale. */
 export interface MatrixView {
@@ -53,9 +58,12 @@ export interface MpnnRun {
   readonly conditional: Decoded;
   /** Precomputed MSA frequencies at every model position, when the fixture covers the structure. */
   readonly msa: (Decoded & MsaProfile) | null;
+  /** Precomputed ESM-2 masked-marginal substitution scores, when the fixture covers the structure. */
+  readonly esm: EsmScores | null;
   /**
    * The structure with each profile's residue columns (residueProfileColumns):
-   * `mpnn:*` structure-only, `mpnn-conditional:*` conditional and `msa:*`.
+   * `mpnn:*` structure-only, `mpnn-conditional:*` conditional and `msa:*`, plus
+   * the ESM scan's `esm:s-<letter>` columns (residueScoreColumns) when present.
    */
   readonly profiled: StructureData;
   /** Matrices in forward order, as the traced pass read them. */
@@ -140,6 +148,7 @@ export async function runProteinMpnn(
     };
     const structureOnly = await decode("none");
     const conditional = await decode("all-but-self");
+    const esm = esmScores(entry, data, input);
     const found = msaProfile(entry, data, input);
     // Log-probabilities, as the heatmap's probability palette reads them.
     const msa = found && {
@@ -215,10 +224,16 @@ export async function runProteinMpnn(
       structureOnly,
       conditional,
       msa,
+      esm,
       profiled: withAttributes(data, {
         ...residueProfileColumns(data, structureOnly.profile, "mpnn"),
         ...residueProfileColumns(data, conditional.profile, "mpnn-conditional"),
         ...(msa ? residueProfileColumns(data, msa.profile, "msa") : {}),
+        ...(esm
+          ? residueScoreColumns(data, esm.scores, "esm", {
+            letters: DMS_LETTERS,
+          })
+          : {}),
       }),
       layout,
       matrices,
