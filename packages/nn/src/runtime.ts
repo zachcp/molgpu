@@ -16,6 +16,11 @@ import { LOG_SOFTMAX_WGSL } from "./ops/log-softmax.ts";
 import { NEIGHBOR_SUM_WGSL, neighborSumShape } from "./ops/neighbor-sum.ts";
 import { TILE_MEAN_ABS_WGSL, tileMeanAbsShape } from "./ops/tile-mean-abs.ts";
 import {
+  TOP_PAIRS_FILL_WGSL,
+  TOP_PAIRS_WGSL,
+  topPairsShape,
+} from "./ops/top-pairs.ts";
+import {
   elementCount,
   type IndexTensor,
   lastAxis,
@@ -281,6 +286,36 @@ export class NnRuntime {
       );
     }
     return y;
+  }
+
+  /**
+   * Top-k residue pairs per head for a stack of symmetric [heads, L, L]
+   * matrices, ranked like @molgpu/table's topResiduePairs: the highest scored
+   * pairs i < j at least minSeparation positions apart (default 1), NaN
+   * skipped, descending with ties broken by sequence order. The result is
+   * [heads, k] flat pair indices i*L + j (the value is the stack entry there),
+   * with `TOP_PAIRS_EMPTY` for ranks a head has too few scored pairs to fill.
+   * One dispatch filters the whole stack at once, ranking each pair against the
+   * others in its head, so cost is O(pairs squared) per head. x is not modified.
+   */
+  topPairs(
+    x: GpuTensor,
+    options: { readonly k: number; readonly minSeparation?: number },
+  ): GpuTensor {
+    floats(x);
+    const { k, minSeparation = 1 } = options;
+    const shape = topPairsShape(x.shape, k);
+    const [heads, span] = x.shape;
+    const params = [heads, span, k, Math.max(1, minSeparation)];
+    const out = this.#create(shape, "u32", "top-pairs");
+    this.#dispatch("topPairsFill", TOP_PAIRS_FILL_WGSL, params, [
+      out.buffer,
+    ], heads * k);
+    this.#dispatch("topPairs", TOP_PAIRS_WGSL, params, [
+      x.buffer,
+      out.buffer,
+    ], heads * span * span);
+    return out;
   }
 
   /**
