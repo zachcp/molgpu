@@ -51,7 +51,7 @@ import {
   STAGE_TITLES,
 } from "./mpnn/run.ts";
 import { ForwardPlayer } from "./mpnn/forward.ts";
-import { edgeFeaturesOf, neighborsOf } from "./mpnn/flow.ts";
+import { neighborsOf } from "./mpnn/flow.ts";
 import { type FlowColumn, FlowPanel } from "./mpnn/flow-panel.ts";
 import { SequenceLogo } from "./mpnn/sequence-logo.ts";
 
@@ -156,6 +156,11 @@ class Store {
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+  /** Notify listeners without a state change, such as when async data loads. */
+  bump(): void {
+    this.version++;
+    for (const listener of this.#listeners) listener();
   }
 }
 
@@ -270,10 +275,13 @@ const atomColors = (
   }
   if (metric === "neighbors") {
     // Nearest neighbours blue through sand to red at the K-th; others grey.
-    const { k } = run.encoding.graph;
+    // Reads the hovered residue's neighbour slice, loaded on demand.
+    const { k } = run.encoding;
+    const hood = hovered < 0 ? null : run.neighborhood(hovered);
     const rank = new Map(
-      hovered < 0 ? [] : neighborsOf(run.input, run.encoding.graph, hovered)
-        .map((n) => [n.position, n.rank]),
+      hood
+        ? neighborsOf(run.input, hood, hovered).map((n) => [n.position, n.rank])
+        : [],
     );
     for (let atom = 0; atom < atoms.count; atom++) {
       const r = rank.get(run.position[atoms.residue[atom]]);
@@ -323,6 +331,9 @@ const Stage: LC<{
   const step = metric === "activation" ? store.step : -1;
   const center = metric === "neighbors" ? hovered : -1;
   const letter = CONDITIONING[metric] ? store.letter : -1;
+  // The hovered residue's neighbour slice, loaded on demand. Including it in
+  // the deps recolours the neighbour view once the slice arrives.
+  const hood = hovered < 0 ? null : run.neighborhood(hovered);
   const color = useMemo(
     () =>
       annotation(
@@ -330,7 +341,7 @@ const Stage: LC<{
         COLOR,
         atomColors(data, run, metric, step, center, letter),
       ),
-    [data, run, metric, step, center, letter],
+    [data, run, metric, step, center, letter, hood],
   );
   // The encoder sees only N, CA, C and O, so encoder mode shows those atoms
   // instead of side chains.
@@ -358,7 +369,7 @@ const Stage: LC<{
       });
     const self = run.input.residues[hovered];
     const around = new Set(
-      neighborsOf(run.input, run.encoding.graph, hovered)
+      (hood ? neighborsOf(run.input, hood, hovered) : [])
         .slice(1, 1 + NEAR)
         .map((n) => run.input.residues[n.position]),
     );
@@ -366,7 +377,7 @@ const Stage: LC<{
       focus: atoms(`mpnn hovered ${self} ${mode}`, new Set([self]), true),
       near: atoms(`mpnn near ${self} ${mode}`, around, false),
     };
-  }, [run, hovered, backboneOnly, mode]);
+  }, [run, hovered, backboneOnly, mode, hood]);
   const camera = useMemo(() => cameraFor(data, 1.05), [data]);
   useResource(() => {
     host.dataset.webgpu = "ready";
@@ -479,7 +490,8 @@ const residueRows = (
 
 /** Backbone in, structural embeddings out: what the encoder sees and makes. */
 function encoderColumns(data: StructureData, run: MpnnRun): FlowColumn[] {
-  const { graph } = run.encoding;
+  const { k, rbf } = run.encoding;
+  const width = rbf.shape[2];
   const { residues } = data.topology;
   const name = (i: number) => {
     const row = run.input.residues[i];
@@ -489,16 +501,22 @@ function encoderColumns(data: StructureData, run: MpnnRun): FlowColumn[] {
     {
       key: "rbf",
       title: "Neighbours of the hovered residue",
-      note: `K = ${graph.k} nearest by CA · 25 atom pairs × 16 distance bins`,
-      rows: graph.k,
-      cols: graph.rbf.length / (graph.length * graph.k),
+      note: `K = ${k} nearest by CA · 25 atom pairs × 16 distance bins`,
+      rows: k,
+      cols: width,
       palette: "magnitude",
       scale: 1,
-      values: (i) => edgeFeaturesOf(graph, i),
-      rowLabels: (i) =>
-        neighborsOf(run.input, graph, i).map((n) =>
-          `${name(n.position)} ${n.distance.toFixed(1)}Å`
-        ),
+      // The panel highlights a residue only after its slice has loaded, so the
+      // cache is populated; the fallback keeps the types total.
+      values: (i) => run.neighborhood(i)?.rbf ?? new Float32Array(k * width),
+      rowLabels: (i) => {
+        const hood = run.neighborhood(i);
+        return hood
+          ? neighborsOf(run.input, hood, i).map((n) =>
+            `${name(n.position)} ${n.distance.toFixed(1)}Å`
+          )
+          : [];
+      },
       colLabels: PROTEIN_MPNN_ATOM_PAIRS,
       width: 3.2,
     },
@@ -928,13 +946,27 @@ export const experiment: Experiment = {
     const unsubscribe = store.subscribe(() => {
       showChosen();
       if (!run || !data || store.hovered < 0) return;
-      residue.innerHTML = residuePanel(data, run, store.hovered);
-      host.dataset.hovered = String(store.hovered);
-      for (const map of maps) map.highlight(store.hovered);
-      nodeMap?.highlight(store.hovered);
-      activationMap?.highlight(store.hovered);
-      logo?.highlight(store.hovered);
-      for (const flow of flows) flow.highlight(store.hovered);
+      const i = store.hovered;
+      residue.innerHTML = residuePanel(data, run, i);
+      host.dataset.hovered = String(i);
+      for (const map of maps) map.highlight(i);
+      nodeMap?.highlight(i);
+      activationMap?.highlight(i);
+      logo?.highlight(i);
+      // The flow panels' RBF column and the neighbour views read residue i's
+      // neighbourhood. Highlight the flows once its slices have loaded from the
+      // GPU, then bump so the viewport memos recolour; cached residues render
+      // at once.
+      const current = run;
+      if (current.neighborhood(i)) {
+        for (const flow of flows) flow.highlight(i);
+      } else {
+        void current.loadNeighborhood(i).then(() => {
+          if (run !== current || store.hovered !== i) return;
+          for (const flow of flows) flow.highlight(i);
+          store.bump();
+        });
+      }
     });
 
     const teardown = () => {
@@ -1157,7 +1189,7 @@ export const experiment: Experiment = {
           data = structure;
           const l = current.input.sequence.length;
           stats.innerHTML =
-            `${l} residues, K = ${current.encoding.graph.k} neighbours · ` +
+            `${l} residues, K = ${current.encoding.k} neighbours · ` +
             `v_48_020 weights (fp16) · GPU forward + readback ${
               current.milliseconds.toFixed(0)
             } ms<br>Backbone-only native recovery ${

@@ -2,31 +2,35 @@
 // NnRuntime ops. Weights are the checkpoint's state_dict tensors under their
 // PyTorch names, so every buffer a view binds is one the forward pass reads.
 // The encoder keeps each layer's node embeddings for display.
+import { ENTRY_WGSL, PRELUDE_WGSL } from "../../ops/common.ts";
 import type { GpuTensor, NnRuntime } from "../../runtime.ts";
 import { indexTensor, tensor } from "../../tensor.ts";
 import {
   PROTEIN_MPNN_POSITIONS,
   PROTEIN_MPNN_RBF_FEATURES,
-  type ProteinMpnnGraph,
   proteinMpnnGraph,
-  relativePositionClass,
 } from "./features.ts";
-import {
-  type ProteinMpnnGpuGraph,
-  proteinMpnnGraphGpu,
-} from "./features-gpu.ts";
+import { proteinMpnnGraphGpu } from "./features-gpu.ts";
 import type { ProteinMpnnInput } from "./input.ts";
 import type { ProteinMpnnStage, ProteinMpnnTrace } from "./trace.ts";
 
 // Messages are summed over neighbours and divided by this (upstream `scale`).
 const SCALE = 30;
 
-/** Encoder results: the graph, final node and edge embeddings, and each layer's nodes. */
+/** Encoder results: the graph buffers, final node and edge embeddings, and each layer's nodes. */
 export interface ProteinMpnnEncoding {
   readonly input: ProteinMpnnInput;
-  readonly graph: ProteinMpnnGraph;
-  /** [L, K] neighbour indices on the GPU. */
+  /** Residues (L). */
+  readonly length: number;
+  /** Neighbours per residue (K). */
+  readonly k: number;
+  /** [L, K] neighbour indices on the GPU; decode's visibility reads them there. */
   readonly neighbors: GpuTensor;
+  /**
+   * [L, K, 400] RBF edge features on the GPU, kept for on-demand per-residue
+   * readback (UI edge-feature hover); the forward pass consumed them already.
+   */
+  readonly rbf: GpuTensor;
   /** [L, H] node embeddings after each encoder layer; the last is the encoder output. */
   readonly layers: readonly GpuTensor[];
   /** [L, K, H] edge embeddings after the last encoder layer. */
@@ -96,7 +100,8 @@ export class ProteinMpnn {
       );
       return this.#runEncoder(
         input,
-        graph,
+        l,
+        k,
         neighbors,
         rt.upload(onehot, "mpnn-onehot"),
         rt.upload(
@@ -113,20 +118,25 @@ export class ProteinMpnn {
    * Featurize on the GPU (kNN graph, RBF edge features and positional one-hot)
    * and run the encoder from those buffers, so the forward pass needs neither a
    * CPU featurization pass nor the per-edge RBF upload. Matches `encode` within
-   * f32 tolerance. Async only because the returned `graph` reads the neighbour
-   * list and RBF back for the decoder's visibility mask and UI diagnostics; the
-   * compute path itself is readback-free.
+   * f32 tolerance. Fully readback-free: the neighbour and RBF buffers stay on
+   * the GPU; decode's visibility reads the neighbours there, and the UI reads
+   * per-residue slices on demand.
    */
-  async encodeGpu(
+  encodeGpu(
     input: ProteinMpnnInput,
     options: ProteinMpnnRunOptions = {},
-  ): Promise<ProteinMpnnEncoding> {
+  ): ProteinMpnnEncoding {
     this.#begin(options.trace);
     try {
-      const rt = this.runtime;
-      const gpu = proteinMpnnGraphGpu(rt, input);
-      const graph = await readGpuGraph(rt, input, gpu);
-      return this.#runEncoder(input, graph, gpu.neighbors, gpu.onehot, gpu.rbf);
+      const gpu = proteinMpnnGraphGpu(this.runtime, input);
+      return this.#runEncoder(
+        input,
+        gpu.length,
+        gpu.k,
+        gpu.neighbors,
+        gpu.onehot,
+        gpu.rbf,
+      );
     } finally {
       this.#trace = null;
     }
@@ -135,16 +145,18 @@ export class ProteinMpnn {
   /** Embed the edges and run the encoder layers from GPU feature buffers. */
   #runEncoder(
     input: ProteinMpnnInput,
-    graph: ProteinMpnnGraph,
+    length: number,
+    k: number,
     neighbors: GpuTensor,
     onehot: GpuTensor,
     rbfGpu: GpuTensor,
   ): ProteinMpnnEncoding {
     const rt = this.runtime, w = this.#w, note = this.#note;
     this.#at("features", -1);
-    // onehot and rbfGpu are feature buffers this encode consumes, so they are
-    // released with the other temporaries once the edges are embedded.
-    const temps: GpuTensor[] = [onehot, rbfGpu];
+    // onehot is consumed here and released with the other temporaries. rbfGpu
+    // is kept in the encoding for on-demand per-residue readback, so it is not
+    // a temporary; it is released with the encoding.
+    const temps: GpuTensor[] = [onehot];
     const t = (x: GpuTensor) => (temps.push(x), x);
     const position = t(note(
       "positional embedding",
@@ -178,7 +190,7 @@ export class ProteinMpnn {
       ["W_e.weight", "W_e.bias"],
       rt.linear(normed, w("W_e.weight"), w("W_e.bias")),
     );
-    let nodes = t(rt.zeros([graph.length, edges.shape[2]], "mpnn-h_V"));
+    let nodes = t(rt.zeros([length, edges.shape[2]], "mpnn-h_V"));
     const layers: GpuTensor[] = [];
     for (let i = 0; i < this.layers.encoder; i++) {
       const p = `encoder_layers.${i}.`;
@@ -200,7 +212,7 @@ export class ProteinMpnn {
       );
     }
     rt.release(...temps);
-    return { input, graph, neighbors, layers, edges };
+    return { input, length, k, neighbors, rbf: rbfGpu, layers, edges };
   }
 
   /** [L, 21] log-probabilities of every amino acid at every position. */
@@ -224,9 +236,8 @@ export class ProteinMpnn {
     sequence: Uint8Array,
   ): GpuTensor {
     const rt = this.runtime, w = this.#w, note = this.#note;
-    const { graph, neighbors, edges } = encoding;
+    const { neighbors, edges, length: l, k } = encoding;
     const encoded = encoding.layers[encoding.layers.length - 1];
-    const { length: l, k } = graph;
     const temps: GpuTensor[] = [];
     const t = (x: GpuTensor) => (temps.push(x), x);
     // Encoder-only neighbour features: [h_E, 0, h_V_j].
@@ -234,9 +245,9 @@ export class ProteinMpnn {
       t(rt.concat(edges, t(rt.zeros(edges.shape)))),
       t(rt.gatherRows(encoded, neighbors)),
     ));
-    const mask = visibility(graph, visible);
+    const conditioned = visible !== "none";
     let withSequence: GpuTensor | null = null, maskGpu: GpuTensor | null = null;
-    if (mask) {
+    if (conditioned) {
       if (sequence.length !== l) {
         throw new Error(
           `decode: sequence has ${sequence.length} residues, expected ${l}`,
@@ -252,7 +263,31 @@ export class ProteinMpnn {
         ),
       ));
       withSequence = t(rt.concat(edges, t(rt.gatherRows(residues, neighbors))));
-      maskGpu = t(rt.upload(tensor([l, k], mask)));
+      // The visibility mask is built on the GPU from the neighbour buffer, so
+      // decode reads no CPU neighbour list. "all-but-self" clears only the
+      // self-edge; an order clears neighbours not yet decoded.
+      maskGpu = t(
+        visible === "all-but-self"
+          ? rt.kernel(
+            "mpnn-visibility-self",
+            VISIBILITY_SELF_WGSL,
+            [l, k],
+            [neighbors],
+            { shape: [l, k], label: "mpnn-visibility" },
+            l * k,
+          )
+          : rt.kernel(
+            "mpnn-visibility-order",
+            VISIBILITY_ORDER_WGSL,
+            [l, k],
+            [
+              neighbors,
+              t(rt.uploadIndex(indexTensor([l], decodeRank(visible, l)))),
+            ],
+            { shape: [l, k], label: "mpnn-visibility" },
+            l * k,
+          ),
+      );
     }
     let nodes = encoded;
     for (let i = 0; i < this.layers.decoder; i++) {
@@ -266,7 +301,7 @@ export class ProteinMpnn {
         ))
         : encoderOnly;
       const input = t(note(
-        mask
+        conditioned
           ? "message input [h_V, h_E, h_S_j or 0, h_V_j]"
           : "message input [h_V, h_E, 0, h_V_j]",
         [],
@@ -293,6 +328,7 @@ export class ProteinMpnn {
   release(encoding: ProteinMpnnEncoding): void {
     this.runtime.release(
       encoding.neighbors,
+      encoding.rbf,
       encoding.edges,
       ...encoding.layers,
     );
@@ -413,63 +449,45 @@ export class ProteinMpnn {
   }
 }
 
-/**
- * Read a GPU feature graph back into a CPU `ProteinMpnnGraph`: the neighbour
- * list and RBF the decoder mask and UI diagnostics read, plus the positional
- * class recomputed from the neighbour list (no distances needed).
- */
-async function readGpuGraph(
-  rt: NnRuntime,
-  input: ProteinMpnnInput,
-  gpu: ProteinMpnnGpuGraph,
-): Promise<ProteinMpnnGraph> {
-  const { length, k } = gpu;
-  const neighbors = await rt.read(gpu.neighbors) as Uint32Array;
-  const rbf = await rt.read(gpu.rbf) as Float32Array;
-  const positional = new Uint32Array(length * k);
-  for (let i = 0; i < length; i++) {
-    for (let e = 0; e < k; e++) {
-      const j = neighbors[i * k + e];
-      positional[i * k + e] = relativePositionClass(
-        input.chain[i],
-        input.chain[j],
-        input.residueIndex[i],
-        input.residueIndex[j],
-      );
-    }
-  }
-  return { length, k, neighbors, rbf, positional };
+// Decode visibility masks, [L, K] f32, built from the GPU neighbour buffer so
+// decode needs no CPU neighbour list. One thread per edge (e = i * K + rank),
+// so the residue of edge e is e / K. params: a = L, b = K.
+const VISIBILITY_SELF_WGSL = /* wgsl */ `${PRELUDE_WGSL}
+@group(0) @binding(1) var<storage, read> neighbors: array<u32>;
+@group(0) @binding(2) var<storage, read_write> mask: array<f32>;
+${ENTRY_WGSL} {
+  let e = thread_index(g, n);
+  if (e >= params.a * params.b) { return; }
+  // Every other position's residue is visible: clear only the self-edge.
+  mask[e] = select(0.0, 1.0, neighbors[e] != e / params.b);
 }
+`;
 
-/** [L, K] 1 where position i sees neighbour j's amino acid, or null for none. */
-function visibility(
-  graph: ProteinMpnnGraph,
-  visible: ProteinMpnnVisibility,
-): Float32Array | null {
-  if (visible === "none") return null;
-  const { length: l, k, neighbors } = graph;
-  const rank = new Int32Array(l);
-  if (visible === "all-but-self") rank.fill(-1);
-  else {
-    if (visible.length !== l) {
-      throw new Error(
-        `decode: order has ${visible.length} positions, expected ${l}`,
-      );
-    }
-    rank.fill(-1);
-    visible.forEach((position, step) => rank[position] = step);
-    if (rank.includes(-1)) {
-      throw new Error("decode: order is not a permutation");
-    }
+// An edge i→j is visible when j is decoded before i (rank[j] < rank[i]).
+const VISIBILITY_ORDER_WGSL = /* wgsl */ `${PRELUDE_WGSL}
+@group(0) @binding(1) var<storage, read> neighbors: array<u32>;
+@group(0) @binding(2) var<storage, read> rank: array<u32>;
+@group(0) @binding(3) var<storage, read_write> mask: array<f32>;
+${ENTRY_WGSL} {
+  let e = thread_index(g, n);
+  if (e >= params.a * params.b) { return; }
+  mask[e] = select(0.0, 1.0, rank[neighbors[e]] < rank[e / params.b]);
+}
+`;
+
+/**
+ * Validate a decoding order (a permutation of 0..L-1) and return each
+ * position's rank, the step it is decoded at. Stays on the CPU: it is L-sized
+ * and reads no neighbour list, so decode uploads only this small array.
+ */
+function decodeRank(order: readonly number[], l: number): number[] {
+  if (order.length !== l) {
+    throw new Error(
+      `decode: order has ${order.length} positions, expected ${l}`,
+    );
   }
-  const mask = new Float32Array(l * k);
-  for (let i = 0; i < l; i++) {
-    for (let e = 0; e < k; e++) {
-      const j = neighbors[i * k + e];
-      mask[i * k + e] = visible === "all-but-self"
-        ? (j !== i ? 1 : 0)
-        : (rank[j] < rank[i] ? 1 : 0);
-    }
-  }
-  return mask;
+  const rank = new Array(l).fill(-1);
+  order.forEach((position, step) => rank[position] = step);
+  if (rank.includes(-1)) throw new Error("decode: order is not a permutation");
+  return rank;
 }

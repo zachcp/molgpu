@@ -110,10 +110,13 @@ that reproduces the CPU neighbour order index for index, the 25-pair RBF, and
 the positional one-hot), returning GPU buffers the encoder reads directly.
 `ProteinMpnn.encodeGpu` runs the forward pass from them, so featurization needs
 neither a CPU pass nor the per-edge RBF upload; it matches `encode` within f32.
-It is async only because its returned `graph` reads the neighbour list and RBF
-back for the decoder's visibility mask and UI diagnostics — the compute path is
-readback-free. `NnRuntime.kernel` runs a custom WGSL kernel into one owned
-output tensor, the extension point these model kernels use.
+It is fully readback-free: the neighbour and RBF buffers stay on the GPU in the
+encoding. `decode` builds its visibility mask (which neighbours each position
+sees while decoding) on the GPU from the neighbour buffer, so it needs no CPU
+neighbour list. A consumer that wants one residue's neighbours or edge features
+reads just that row with `NnRuntime.readRange`, never the whole `L × K × 400`
+graph. `NnRuntime.kernel` runs a custom WGSL kernel into one owned output
+tensor, the extension point these model kernels use.
 
 ## Weight tile summaries
 
@@ -167,7 +170,8 @@ Tensors created by `upload`, `uploadIndex`, `uploadWeights`, `copy` or an op are
 _owned_. They live until `release(t)` or `destroy()`, which first submit any
 recorded work that may read them. `wrap(buffer, shape)` views a buffer you own
 and never destroys it. Ops record into one command encoder; `flush()` submits
-it, and `read()` flushes and copies a tensor back to the CPU.
+it, and `read()` flushes and copies a tensor back to the CPU; `readRange()`
+copies one contiguous slice, for a single row of a large tensor.
 
 ## Dependency graph
 
@@ -225,7 +229,7 @@ _stable_: relied on by other packages and settled. _experimental_: may change in
 | `PROTEIN_MPNN_POSITIONS`    | experimental | Positional classes per edge: offsets −32..32 within a chain plus one across chains (66).                                                                  |
 | `PROTEIN_MPNN_RBF_FEATURES` | experimental | RBF features per edge: 25 atom pairs × 16 Gaussian centres (400).                                                                                         |
 | `ProteinMpnn`               | experimental | ProteinMPNN forward pass on an `NnRuntime`, reading weights under their PyTorch state_dict names. `encode` featurizes on the CPU, `encodeGpu` on the GPU. |
-| `ProteinMpnnEncoding`       | experimental | Encoder output: graph, GPU neighbours, per-layer node embeddings and final edge embeddings.                                                               |
+| `ProteinMpnnEncoding`       | experimental | Encoder output: length, K, GPU neighbours and RBF, per-layer node embeddings and final edge embeddings.                                                   |
 | `ProteinMpnnVisibility`     | experimental | Which native residues the decoder sees: `"none"`, `"all-but-self"`, or a decoding order.                                                                  |
 | `SafetensorsEntry`          | experimental | One tensor as a safetensors header describes it: dtype, shape and byte range, without data.                                                               |
 | `safetensorsHeaderLength`   | experimental | JSON header length from a file's first 8 bytes.                                                                                                           |

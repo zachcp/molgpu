@@ -367,7 +367,10 @@ Deno.test("ProteinMPNN matches upstream PyTorch on three structures", async (t) 
           ),
         );
         const encoding = model.encode(input);
-        assertEquals([...encoding.graph.neighbors], expected.neighbors);
+        assertEquals(
+          [...await rt.read(encoding.neighbors)],
+          expected.neighbors,
+        );
         const worst: Record<string, number> = {};
         for (
           const [mode, visible, key] of [
@@ -643,9 +646,12 @@ Deno.test("GPU-featurized encode matches the CPU-featurized forward pass", async
       ),
     );
     const cpu = model.encode(input);
-    const gpu = await model.encodeGpu(input);
+    const gpu = model.encodeGpu(input);
     // The GPU builder picked the same neighbours the CPU builder did.
-    assertEquals([...await rt.read(gpu.neighbors)], [...cpu.graph.neighbors]);
+    assertEquals(
+      [...await rt.read(gpu.neighbors)],
+      [...await rt.read(cpu.neighbors)],
+    );
     // Decoding both encodings gives the same log-probabilities within f32:
     // only the RBF's f32-vs-f64 rounding differs, well under the 1e-3 the
     // PyTorch parity test allows.
