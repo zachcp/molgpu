@@ -5,6 +5,7 @@ import {
   assert,
   assertEquals,
   assertLessOrEqual,
+  assertRejects,
   assertThrows,
 } from "@std/assert";
 import {
@@ -665,6 +666,60 @@ Deno.test("GPU-featurized encode matches the CPU-featurized forward pass", async
     }
     assertLessOrEqual(worst, 1e-3);
     model.release(cpu);
+    model.release(gpu);
+  } finally {
+    rt.destroy();
+  }
+  await device.queue.onSubmittedWorkDone();
+  assertEquals(errors, [], "uncaptured WebGPU errors");
+});
+
+Deno.test("readRange serves one residue's graph slices without a full readback", async () => {
+  const { structureFromBcif } = await import("@molgpu/io");
+  const fixtures = new URL("./fixtures/", import.meta.url);
+  const rt = new NnRuntime(device);
+  const weights = parseSafetensors(
+    await Deno.readFile(new URL("proteinmpnn_v_48_020.safetensors", fixtures)),
+  );
+  const model = new ProteinMpnn(rt, rt.uploadWeights(weights));
+  try {
+    const input = proteinMpnnInput(
+      await structureFromBcif(
+        await Deno.readFile(
+          new URL("../../io/test/fixtures/1crn.bcif", import.meta.url),
+        ),
+      ),
+    );
+    const cpu = proteinMpnnGraph(input);
+    const gpu = model.encodeGpu(input);
+    const { k } = gpu;
+    const width = gpu.rbf.shape[2];
+    // The explorer reads one hovered residue's slices, not the whole graph:
+    // readRange of the neighbour and RBF buffers must equal that residue's CPU
+    // block exactly (neighbours) and within f32 (RBF). Pick residues across
+    // the chain, including the ends.
+    for (const i of [0, 7, 23, input.sequence.length - 1]) {
+      const neighbors = await rt.readRange(gpu.neighbors, i * k, k);
+      assertEquals(
+        [...neighbors],
+        [...cpu.neighbors.subarray(i * k, (i + 1) * k)],
+        `residue ${i} neighbours`,
+      );
+      const rbf = await rt.readRange(gpu.rbf, i * k * width, k * width);
+      assertEquals(rbf.length, k * width);
+      const expected = cpu.rbf.subarray(i * k * width, (i + 1) * k * width);
+      let worst = 0;
+      for (let j = 0; j < rbf.length; j++) {
+        worst = Math.max(worst, Math.abs(rbf[j] - expected[j]));
+      }
+      assertLessOrEqual(worst, 1e-5, `residue ${i} RBF`);
+    }
+    // A slice past the end is rejected rather than reading other residues.
+    await assertRejects(
+      () => rt.readRange(gpu.neighbors, input.sequence.length * k, k),
+      Error,
+      "readRange",
+    );
     model.release(gpu);
   } finally {
     rt.destroy();
