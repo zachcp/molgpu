@@ -7,6 +7,13 @@ for the procedure.
 
 ## [Unreleased]
 
+- Add `NnRuntime.topPairs`: GPU top-k residue pairs for a stack of symmetric
+  `[heads, L, L]` matrices (such as per-head ESM-2 attention), returning
+  `[heads, k]` flat pair indices ranked like `@molgpu/table`'s
+  `topResiduePairs`, with `TOP_PAIRS_EMPTY` for unfilled ranks. One dispatch
+  filters the whole stack; the GPU ranking is checked against `topResiduePairs`
+  per head.
+
 - Add GPU graph featurization: `proteinMpnnGraphGpu` and `ProteinMpnn.encodeGpu`
   build ProteinMPNN's kNN graph, RBF edge features and positional one-hot as
   WGSL kernels and run the forward pass from them, with no CPU featurization or

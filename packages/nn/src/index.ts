@@ -21,6 +21,7 @@ export { mix } from "./ops/mix.ts";
 export { neighborSum } from "./ops/neighbor-sum.ts";
 export { logSoftmax } from "./ops/log-softmax.ts";
 export { tileMeanAbs } from "./ops/tile-mean-abs.ts";
+export { TOP_PAIRS_EMPTY } from "./ops/top-pairs.ts";
 export {
   parseSafetensors,
   readSafetensorsHeader,

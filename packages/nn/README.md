@@ -144,6 +144,23 @@ their exact signed values. The existing 256 MiB file limit remains; larger
 files, and matrices exceeding `maxBufferSize`, remain shape-only. Packed FP4
 catalogs are still header-only; this op does not dequantize them.
 
+## Top pairs in a stack
+
+`NnRuntime.topPairs(stack, { k, minSeparation })` ranks a stack of symmetric
+`[heads, L, L]` matrices (such as per-head ESM-2 attention or a batch of contact
+maps) and returns an owned `u32` tensor of `[heads, k]` flat pair indices
+`i * L + j`, highest first. It ranks exactly like `@molgpu/table`'s
+`topResiduePairs`: within each head the highest-scored pairs `i < j` at least
+`minSeparation` positions apart, `NaN` entries skipped, ties broken by sequence
+order. A rank a head has too few scored pairs to fill reads `TOP_PAIRS_EMPTY`
+(`0xffffffff`); the value of a kept pair is the stack entry at its index.
+
+One dispatch filters the whole stack at once, ranking each pair against the
+others in its head on the GPU, so a 33-layer × 20-head stack does not pay the
+per-head CPU sort. `deno task test:nn:gpu` checks the GPU result against
+`topResiduePairs` per head, the CPU oracle, so the ranking (including its
+tie-breaking) stays identical to the renderer-free one.
+
 ## Ownership
 
 Tensors created by `upload`, `uploadIndex`, `uploadWeights`, `copy` or an op are
@@ -189,6 +206,7 @@ _stable_: relied on by other packages and settled. _experimental_: may change in
 | `neighborSum`               | experimental | CPU reference masked sum over the K neighbour axis of `[L, K, C]`, divided by a scale.                                                                    |
 | `logSoftmax`                | experimental | CPU reference numerically stable log-softmax over the last axis.                                                                                          |
 | `tileMeanAbs`               | experimental | CPU reference mean absolute value per 32 × 32 matrix tile, with partial edge tiles.                                                                       |
+| `TOP_PAIRS_EMPTY`           | experimental | Flat index (`0xffffffff`) a `NnRuntime.topPairs` rank holds when a head has fewer than k scored pairs.                                                    |
 | `parseSafetensors`          | experimental | Read a safetensors checkpoint into named f32 tensors (F32, F16 and BF16 inputs).                                                                          |
 | `GpuTensor`                 | experimental | A tensor in a `GPUBuffer` (`f32` or `u32`), and whether the runtime owns it.                                                                              |
 | `NnRuntime`                 | experimental | Runs the ops as WGSL compute on a caller-supplied `GPUDevice`; owns the buffers it creates.                                                               |
