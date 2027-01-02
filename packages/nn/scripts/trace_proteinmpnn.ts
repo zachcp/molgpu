@@ -80,7 +80,7 @@ try {
     JSON.stringify({
       source: String(source),
       length: input.sequence.length,
-      k: encoding.graph.k,
+      k: encoding.k,
       sequence,
       decode: "all-but-self",
       steps,

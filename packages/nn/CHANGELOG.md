@@ -7,6 +7,14 @@ for the procedure.
 
 ## [Unreleased]
 
+- Make `ProteinMpnn.encodeGpu` fully readback-free: it no longer reads the
+  neighbour list and RBF back to the CPU. `decode` builds its visibility mask on
+  the GPU from the neighbour buffer, so it needs no CPU neighbour list, and the
+  encoding keeps the neighbour and RBF buffers for on-demand per-residue reads.
+  `encodeGpu` is now synchronous. `ProteinMpnnEncoding` exposes `length`, `k`,
+  `neighbors` and `rbf` instead of a CPU `graph`. Add `NnRuntime.readRange` to
+  copy one contiguous tensor slice back to the CPU.
+
 - Add `NnRuntime.topPairs`: GPU top-k residue pairs for a stack of symmetric
   `[heads, L, L]` matrices (such as per-head ESM-2 attention), returning
   `[heads, k]` flat pair indices ranked like `@molgpu/table`'s

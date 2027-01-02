@@ -23,7 +23,7 @@ import {
   type StructureData,
   withAttributes,
 } from "@molgpu/table";
-import { oneHot } from "./flow.ts";
+import { oneHot, type ResidueNeighborhood } from "./flow.ts";
 import { type MsaProfile, msaProfile } from "./msa.ts";
 import { type EsmScores, esmScores } from "./esm-scores.ts";
 
@@ -83,6 +83,14 @@ export interface MpnnRun {
   /** Fraction of positions whose structure-only argmax is the native residue. */
   readonly recovery: number;
   readonly milliseconds: number;
+  /**
+   * Residue i's cached neighbourhood, or null until `loadNeighborhood(i)`
+   * resolves. The hovered-residue views read the K neighbours and K × 400 RBF
+   * for one residue from the GPU on demand, never the whole graph.
+   */
+  neighborhood(i: number): ResidueNeighborhood | null;
+  /** Read residue i's neighbour and RBF slices from the GPU and cache them. */
+  loadNeighborhood(i: number): Promise<ResidueNeighborhood>;
 }
 
 const maxAbs = (values: ArrayLike<number>) => {
@@ -128,7 +136,7 @@ export async function runProteinMpnn(
     const trace = new ProteinMpnnTrace(runtime);
     // Featurize on the GPU: kNN, RBF and positional one-hot build as WGSL
     // kernels and feed the encoder with no per-edge RBF upload (molgpu-sept-8ph).
-    const encoding = await model.encodeGpu(input, { trace });
+    const encoding = model.encodeGpu(input, { trace });
     const decode = async (visible: "none" | "all-but-self") => {
       // Only the conditional decode is recorded, so the trace is one full pass.
       const tensor = model.decode(encoding, visible, input.sequence, {
@@ -217,6 +225,37 @@ export async function runProteinMpnn(
       );
       if (row.indexOf(Math.max(...row)) === input.sequence[i]) native++;
     }
+
+    // Hovered-residue neighbourhoods, read from the GPU graph buffers on
+    // demand: K neighbour indices and one residue's K × 400 RBF slice, cached
+    // and deduplicated per residue, so no full L × K × 400 round-trip happens.
+    const { k } = encoding;
+    const rbfWidth = encoding.rbf.shape[2];
+    const neighborhoods = new Map<number, ResidueNeighborhood>();
+    const pending = new Map<number, Promise<ResidueNeighborhood>>();
+    const loadNeighborhood = (i: number): Promise<ResidueNeighborhood> => {
+      const cached = neighborhoods.get(i);
+      if (cached) return Promise.resolve(cached);
+      let inflight = pending.get(i);
+      if (!inflight) {
+        inflight = (async () => {
+          const [neighbors, rbf] = await Promise.all([
+            runtime.readRange(encoding.neighbors, i * k, k),
+            runtime.readRange(encoding.rbf, i * k * rbfWidth, k * rbfWidth),
+          ]);
+          const hood: ResidueNeighborhood = {
+            neighbors: neighbors as Uint32Array,
+            rbf: rbf as Float32Array,
+          };
+          neighborhoods.set(i, hood);
+          pending.delete(i);
+          return hood;
+        })();
+        pending.set(i, inflight);
+      }
+      return inflight;
+    };
+
     return {
       runtime,
       input,
@@ -250,6 +289,8 @@ export async function runProteinMpnn(
       position,
       recovery: native / l,
       milliseconds: performance.now() - started,
+      neighborhood: (i: number) => neighborhoods.get(i) ?? null,
+      loadNeighborhood,
     };
   } catch (error) {
     runtime.destroy();

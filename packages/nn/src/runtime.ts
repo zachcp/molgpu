@@ -377,9 +377,29 @@ export class NnRuntime {
   }
 
   /** Flush, then copy a tensor back to the CPU. */
-  async read(t: GpuTensor): Promise<Float32Array | Uint32Array> {
+  read(t: GpuTensor): Promise<Float32Array | Uint32Array> {
+    return this.readRange(t, 0, elementCount(t.shape));
+  }
+
+  /**
+   * Flush, then copy a contiguous range of a tensor back to the CPU: `count`
+   * elements starting at element `start`. Reads one row, or a few, of a large
+   * tensor without a full round-trip, such as one residue's neighbour list or
+   * edge features. `start` and `count` count elements, not bytes.
+   */
+  async readRange(
+    t: GpuTensor,
+    start: number,
+    count: number,
+  ): Promise<Float32Array | Uint32Array> {
     this.#live();
-    const bytes = 4 * elementCount(t.shape);
+    const total = elementCount(t.shape);
+    if (start < 0 || count < 0 || start + count > total) {
+      throw new Error(
+        `readRange: [${start}, ${start + count}) outside [0, ${total}]`,
+      );
+    }
+    const bytes = 4 * count;
     const staging = this.device.createBuffer({
       size: Math.max(4, bytes),
       usage: MAP_READ | COPY_DST,
@@ -388,7 +408,9 @@ export class NnRuntime {
     try {
       const encoder = this.#encoder ?? this.device.createCommandEncoder();
       this.#encoder = encoder;
-      if (bytes) encoder.copyBufferToBuffer(t.buffer, 0, staging, 0, bytes);
+      if (bytes) {
+        encoder.copyBufferToBuffer(t.buffer, 4 * start, staging, 0, bytes);
+      }
       this.flush();
       await staging.mapAsync(MAP_READ);
       const copy = staging.getMappedRange().slice(0, bytes);

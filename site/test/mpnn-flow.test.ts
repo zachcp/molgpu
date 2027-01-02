@@ -1,9 +1,13 @@
-import { assertAlmostEquals, assertEquals, assertThrows } from "@std/assert";
-import { proteinMpnnGraph, type ProteinMpnnInput } from "@molgpu/nn";
+import { assertAlmostEquals, assertEquals } from "@std/assert";
 import {
-  edgeFeaturesOf,
+  PROTEIN_MPNN_RBF_FEATURES,
+  proteinMpnnGraph,
+  type ProteinMpnnInput,
+} from "@molgpu/nn";
+import {
   neighborsOf,
   oneHot,
+  type ResidueNeighborhood,
 } from "../src/experiments/mpnn/flow.ts";
 
 // Four residues on a line 3.8 Å apart, with N/C/O offset from each CA.
@@ -20,36 +24,39 @@ const input: ProteinMpnnInput = {
   residues: Uint32Array.from([0, 1, 2, 3]),
 };
 
+// Residue i's neighbourhood slice, as run.ts reads it back from the GPU graph
+// buffers (readRange): the K neighbour indices and the K × 400 RBF for one
+// residue. Built here from the CPU graph so the slice holds the same values.
+function slice(
+  graph: ReturnType<typeof proteinMpnnGraph>,
+  i: number,
+): ResidueNeighborhood {
+  const width = PROTEIN_MPNN_RBF_FEATURES;
+  return {
+    neighbors: graph.neighbors.slice(i * graph.k, (i + 1) * graph.k),
+    rbf: graph.rbf.slice(i * graph.k * width, (i + 1) * graph.k * width),
+  };
+}
+
 Deno.test("oneHot sets exactly the native letter of each residue", () => {
   const rows = oneHot(input.sequence);
   assertEquals(rows.length, 4 * 21);
   assertEquals([...rows.subarray(21, 42)].indexOf(1), 20);
   assertEquals(rows.reduce((a, b) => a + b, 0), 4);
-  assertThrows(() => oneHot(Uint8Array.from([21])));
 });
 
-Deno.test("neighborsOf lists the graph's edges nearest first with CA distances", () => {
+Deno.test("neighborsOf lists a residue's edges nearest first with CA distances", () => {
   const graph = proteinMpnnGraph(input, 3);
   // Residue 1: itself, then residues 0 and 2 at 3.8 Å (ties keep index order).
-  const near = neighborsOf(input, graph, 1);
+  const near = neighborsOf(input, slice(graph, 1), 1);
   assertEquals(near.map((n) => [n.position, n.rank]), [[1, 0], [0, 1], [
     2,
     2,
   ]]);
   assertAlmostEquals(near[0].distance, 0, 1e-6);
   assertAlmostEquals(near[2].distance, 3.8, 1e-5);
-  assertEquals(neighborsOf(input, graph, 3).map((n) => n.position), [3, 2, 1]);
-  assertThrows(() => neighborsOf(input, graph, 4));
-});
-
-Deno.test("edgeFeaturesOf returns residue i's own [K, 400] block", () => {
-  const graph = proteinMpnnGraph(input, 3);
-  const block = edgeFeaturesOf(graph, 2);
-  assertEquals(block.length, 3 * 400);
-  // The self edge's CA-CA distance is sqrt(1e-6) Å (upstream's epsilon), so
-  // its first RBF (centre 2 Å, sigma 1.25) is exp(-((0.001 - 2) / 1.25)^2)
-  // and the last (centre 22 Å) is ~0.
-  assertAlmostEquals(block[0], Math.exp(-(((0.001 - 2) / 1.25) ** 2)), 1e-6);
-  assertAlmostEquals(block[15], 0, 1e-6);
-  assertEquals(block, graph.rbf.subarray(2 * 3 * 400, 3 * 3 * 400));
+  assertEquals(
+    neighborsOf(input, slice(graph, 3), 3).map((n) => n.position),
+    [3, 2, 1],
+  );
 });

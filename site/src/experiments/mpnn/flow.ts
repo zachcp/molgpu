@@ -1,10 +1,18 @@
 // Renderer-free data for the left-to-right flow panels: what each column of
 // the encoder and sequence flows shows for a structure and a hovered residue.
-import {
-  PROTEIN_MPNN_ALPHABET,
-  type ProteinMpnnGraph,
-  type ProteinMpnnInput,
-} from "@molgpu/nn";
+import { PROTEIN_MPNN_ALPHABET, type ProteinMpnnInput } from "@molgpu/nn";
+
+/**
+ * One residue's neighbour slice, read back from the GPU graph buffers on demand
+ * (run.ts `loadNeighborhood`), so the hovered-residue views never materialize
+ * the whole L × K × 400 graph on the CPU.
+ */
+export interface ResidueNeighborhood {
+  /** The K neighbour model positions, nearest first. */
+  readonly neighbors: Uint32Array;
+  /** [K, 400] RBF edge features for this residue, row-major. */
+  readonly rbf: Float32Array;
+}
 
 /** [L, 21] one-hot rows of a sequence of alphabet indices. */
 export function oneHot(sequence: Uint8Array): Float32Array {
@@ -27,31 +35,24 @@ export interface Neighbor {
   readonly distance: number;
 }
 
-/** Residue i's K neighbours, nearest first, as the encoder sees them. */
+/**
+ * Residue i's K neighbours, nearest first, as the encoder sees them, from its
+ * on-demand neighbourhood slice. CA distances come from the CPU backbone, so
+ * no distances are read back from the GPU.
+ */
 export function neighborsOf(
   input: ProteinMpnnInput,
-  graph: ProteinMpnnGraph,
+  neighborhood: ResidueNeighborhood,
   i: number,
 ): Neighbor[] {
-  if (i < 0 || i >= graph.length) throw new Error(`neighborsOf: residue ${i}`);
   const ca = (r: number, d: number) => input.backbone[12 * r + 3 + d];
-  return Array.from(graph.neighbors.subarray(i * graph.k, (i + 1) * graph.k))
-    .map((position, rank) => ({
-      position,
-      rank,
-      distance: Math.hypot(
-        ca(i, 0) - ca(position, 0),
-        ca(i, 1) - ca(position, 1),
-        ca(i, 2) - ca(position, 2),
-      ),
-    }));
-}
-
-/** [K, 400] RBF distance features of residue i's edges. */
-export function edgeFeaturesOf(
-  graph: ProteinMpnnGraph,
-  i: number,
-): Float32Array {
-  const width = graph.rbf.length / (graph.length * graph.k);
-  return graph.rbf.subarray(i * graph.k * width, (i + 1) * graph.k * width);
+  return Array.from(neighborhood.neighbors).map((position, rank) => ({
+    position,
+    rank,
+    distance: Math.hypot(
+      ca(i, 0) - ca(position, 0),
+      ca(i, 1) - ca(position, 1),
+      ca(i, 2) - ca(position, 2),
+    ),
+  }));
 }
